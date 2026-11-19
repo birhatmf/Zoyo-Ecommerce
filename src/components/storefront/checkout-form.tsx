@@ -202,10 +202,11 @@ export function CheckoutForm({
                 onChange={(event) => update("phone", event.target.value)}
               />
             </Field>
-            <Field label="E-posta (opsiyonel)" error={fieldErrors.email}>
+            <Field label="E-posta" error={fieldErrors.email}>
               <input
                 type="email"
                 autoComplete="email"
+                required
                 className={`w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm outline-none focus:border-ring ${inputClass("email") ?? ""}`}
                 value={form.email}
                 onChange={(event) => update("email", event.target.value)}

@@ -212,6 +212,7 @@ model Order {
 
   items OrderItem[]
   notes OrderNote[]
+  emails OrderEmail[]
 
   @@index([status])
   @@index([createdAt])
@@ -258,6 +259,28 @@ model OrderNote {
 
   @@index([orderId])
   @@map("order_notes")
+}
+
+// Gönderilen sipariş e-postalarının kaydı (idempotency + görünürlük).
+// Aynı sipariş için aynı tip ikinci kez gönderilmez: @@unique([orderId, type]).
+model OrderEmail {
+  id         String    @id @default(uuid()) @db.Uuid
+  orderId    String    @db.Uuid
+  // ORDER_RECEIVED | PAYMENT_PENDING | PAID | SHIPPED | COMPLETED | CANCELLED
+  type       String
+  // SENT | FAILED | SKIPPED
+  status     String
+  providerId String?
+  error      String?
+  attempts   Int       @default(0)
+  createdAt  DateTime  @default(now())
+  sentAt     DateTime?
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@unique([orderId, type])
+  @@index([orderId])
+  @@map("order_emails")
 }
 
 // ---------- Bank ----------

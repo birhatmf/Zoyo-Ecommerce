@@ -44,9 +44,8 @@ export const checkoutSchema = z.object({
   email: z
     .string()
     .trim()
-    .email("Geçerli bir e-posta giriniz")
-    .optional()
-    .or(z.literal("")),
+    .min(1, "E-posta adresi giriniz")
+    .email("Geçerli bir e-posta giriniz"),
 
   city: z.string().trim().min(2, "İl giriniz").max(100),
   district: z.string().trim().min(2, "İlçe giriniz").max(100),

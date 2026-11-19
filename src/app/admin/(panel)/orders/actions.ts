@@ -4,10 +4,12 @@ import "server-only";
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { z } from "zod";
 
 import { requireRole } from "@/lib/auth";
 import { recordAudit } from "@/lib/audit";
+import { notifyOrderStatusChanged } from "@/lib/email/order-notifications";
 import { canTransition } from "@/lib/order-transitions";
 import { prisma } from "@/lib/prisma";
 import {
@@ -128,6 +130,10 @@ export async function updateOrderAction(formData: FormData): Promise<void> {
     },
   });
 
+  if (existing.status !== status) {
+    after(() => notifyOrderStatusChanged(orderId, status));
+  }
+
   await recordAudit({
     actor: admin,
     action: existing.status !== status ? "STATUS_CHANGE" : "UPDATE",
@@ -175,6 +181,11 @@ export async function quickStatusUpdateAction(formData: FormData): Promise<void>
     where: { id: orderId },
     data: { status, lastEditedById: admin.id, lastEditedAt: new Date() },
   });
+
+  if (existing.status !== status) {
+    after(() => notifyOrderStatusChanged(orderId, status));
+  }
+
   await recordAudit({
     actor: admin,
     action: "STATUS_CHANGE",
@@ -221,6 +232,9 @@ export async function cancelOrderAction(formData: FormData): Promise<void> {
     where: { id: orderId },
     data: { status: "CANCELLED", adminNote, lastEditedById: admin.id, lastEditedAt: new Date() },
   });
+
+  after(() => notifyOrderStatusChanged(orderId, "CANCELLED"));
+
   await recordAudit({
     actor: admin,
     action: "STATUS_CHANGE",

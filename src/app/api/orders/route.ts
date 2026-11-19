@@ -1,6 +1,7 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { NextResponse, after, type NextRequest } from "next/server";
 import { Prisma } from "@/generated/prisma/client";
 
+import { notifyOrderCreated } from "@/lib/email/order-notifications";
 import { getActiveLegalSnapshot } from "@/lib/legal";
 import { prisma } from "@/lib/prisma";
 import { getClientIp, rateLimit, UNKNOWN_IP_LIMITS } from "@/lib/rate-limit";
@@ -81,6 +82,8 @@ export async function POST(request: NextRequest) {
     legalSnapshot = [];
   }
 
+  let createdOrderId: string | null = null;
+
   try {
     const result = await prisma.$transaction(async (tx) => {
       const products = await tx.product.findMany({
@@ -111,7 +114,7 @@ export async function POST(request: NextRequest) {
       });
       const orderNumber = `${prefix}-${year}-${String(sequence.lastNo).padStart(6, "0")}`;
 
-      await tx.order.create({
+      const created = await tx.order.create({
         data: {
           orderNumber,
           customerFirstName: input.customerFirstName,
@@ -164,10 +167,18 @@ export async function POST(request: NextRequest) {
             }),
           },
         },
+        select: { id: true },
       });
+      createdOrderId = created.id;
 
       return NextResponse.json({ orderNumber }, { status: 201 });
     });
+
+    // Yanıttan sonra gönder: mail hatası siparişi etkilemez.
+    if (createdOrderId) {
+      const orderId = createdOrderId;
+      after(() => notifyOrderCreated(orderId));
+    }
 
     return result;
   } catch (error) {
