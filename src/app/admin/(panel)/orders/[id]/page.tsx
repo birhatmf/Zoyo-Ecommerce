@@ -22,6 +22,7 @@ import { ConfirmDeleteButton } from "@/components/admin/confirm-delete-button";
 import { OrderManagePanel } from "@/components/admin/order-manage-panel";
 import { OrderNotes } from "@/components/admin/order-notes";
 import { PrintButton } from "@/components/admin/print-button";
+import { CopyIbanButton } from "@/components/storefront/copy-iban-button";
 
 type OrderDetailPageProps = {
   params: Promise<{ id: string }>;
@@ -62,14 +63,19 @@ export default async function AdminOrderDetailPage({ params }: OrderDetailPagePr
   });
   if (!order) notFound();
 
-  // Sipariş geçmişi: bu siparişe ait audit kayıtları (son 30)
-  const orderHistory = await prisma.auditLog.findMany({
-    where: { entityType: "Order", entityId: id },
-    orderBy: { createdAt: "desc" },
-    take: 30,
-  });
-
-  const noteTemplates = await getOrderNoteTemplates();
+  // Sipariş geçmişi, not şablonları ve havale hesapları
+  const [orderHistory, noteTemplates, bankAccounts] = await Promise.all([
+    prisma.auditLog.findMany({
+      where: { entityType: "Order", entityId: id },
+      orderBy: { createdAt: "desc" },
+      take: 30,
+    }),
+    getOrderNoteTemplates(),
+    prisma.bankAccount.findMany({
+      where: { active: true },
+      orderBy: { sortOrder: "asc" },
+    }),
+  ]);
 
   const waLink = whatsappUrl(
     order.phoneNormalized,
@@ -381,8 +387,13 @@ export default async function AdminOrderDetailPage({ params }: OrderDetailPagePr
                             )}
                           </div>
                         </td>
-                        <td className="max-w-[280px] px-3 py-2.5">
-                          <span className="line-clamp-2">{item.productName}</span>
+                        <td className="max-w-[320px] px-3 py-2.5">
+                          <span className="block font-medium">{item.productName}</span>
+                          {item.product?.shortDescription && (
+                            <span className="mt-0.5 line-clamp-2 block text-xs leading-snug text-muted-foreground print:line-clamp-none">
+                              {item.product.shortDescription}
+                            </span>
+                          )}
                         </td>
                         <td className="px-3 py-2.5 whitespace-nowrap text-muted-foreground">
                           {item.productCode}
@@ -419,6 +430,39 @@ export default async function AdminOrderDetailPage({ params }: OrderDetailPagePr
               </table>
             </div>
           </section>
+
+          {/* Havale / EFT bilgileri (yazdırmada da görünür) */}
+          {bankAccounts.length > 0 && (
+            <section className="rounded-md border border-border bg-card p-5">
+              <h2 className="text-sm font-medium">Havale / EFT Bilgileri</h2>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Müşteriye iletebileceğiniz hesap bilgileri.
+              </p>
+              <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+                {bankAccounts.map((account) => (
+                  <li key={account.id} className="rounded-md border border-border p-3">
+                    <p className="text-sm font-medium">{account.bankName}</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {account.accountHolder}
+                    </p>
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                      <code className="text-xs tracking-wide break-all">
+                        {account.iban}
+                      </code>
+                      <span className="print:hidden">
+                        <CopyIbanButton iban={account.iban} />
+                      </span>
+                    </div>
+                    {account.description && (
+                      <p className="mt-1.5 text-xs text-muted-foreground">
+                        {account.description}
+                      </p>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           {/* C. Yönetici Maddeleri & Notlar */}
           <OrderNotes orderId={order.id} notes={order.notes} templates={noteTemplates} />
