@@ -9,7 +9,11 @@ import { z } from "zod";
 
 import { requireRole } from "@/lib/auth";
 import { recordAudit } from "@/lib/audit";
-import { notifyOrderStatusChanged } from "@/lib/email/order-notifications";
+import {
+  notifyOrderStatusChanged,
+  resendOrderEmail,
+} from "@/lib/email/order-notifications";
+import type { OrderEmailType } from "@/lib/email/order-templates";
 import { canTransition } from "@/lib/order-transitions";
 import { prisma } from "@/lib/prisma";
 import {
@@ -280,6 +284,64 @@ export async function updateOrderAdminNoteAction(formData: FormData): Promise<vo
   });
   revalidatePath(`/admin/orders/${parsed.data.orderId}`);
   revalidatePath("/admin/orders");
+}
+
+const EMAIL_TYPES = [
+  "ORDER_RECEIVED",
+  "PAYMENT_PENDING",
+  "PAID",
+  "SHIPPED",
+  "COMPLETED",
+  "CANCELLED",
+] as const satisfies readonly OrderEmailType[];
+
+export type ResendOrderEmailState = {
+  error?: string;
+  sent?: string;
+};
+
+export async function resendOrderEmailAction(
+  _prevState: ResendOrderEmailState,
+  formData: FormData,
+): Promise<ResendOrderEmailState> {
+  const admin = await requireRole("EDITOR");
+  if (!admin) return { error: "Yetkiniz yok." };
+
+  const parsed = z
+    .object({
+      orderId: z.string().uuid(),
+      type: z.enum(EMAIL_TYPES),
+      customNote: z.string().trim().max(1000).optional().or(z.literal("")),
+    })
+    .safeParse({
+      orderId: formData.get("orderId"),
+      type: formData.get("type"),
+      customNote: formData.get("customNote") ?? "",
+    });
+  if (!parsed.success) return { error: "Geçersiz istek." };
+
+  const { orderId, type, customNote } = parsed.data;
+
+  const result = await resendOrderEmail(orderId, type, customNote || null);
+  if (!result.ok) return { error: result.error };
+
+  const order = await prisma.order.findUnique({
+    where: { id: orderId },
+    select: { orderNumber: true, email: true },
+  });
+
+  await recordAudit({
+    actor: admin,
+    action: "UPDATE",
+    entityType: "Order",
+    entityId: orderId,
+    summary: `${order?.orderNumber ?? orderId} için ${type} e-postası manuel gönderildi`,
+    metadata: { type, to: order?.email ?? null, hasCustomNote: Boolean(customNote) },
+  });
+
+  revalidatePath(`/admin/orders/${orderId}`);
+
+  return { sent: `${order?.email ?? "Müşteri"} adresine e-posta gönderildi.` };
 }
 
 export async function addOrderNoteAction(formData: FormData): Promise<void> {

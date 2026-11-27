@@ -6,9 +6,11 @@ import { prisma } from "@/lib/prisma";
 // sayfanın updatedAt'i + slug + title bilgisi snapshot olarak kaydedilir.
 // Aktif olmayan sayfalar dahil edilmez çünkü müşteri onlara tıklayamaz.
 const LEGAL_SLUGS = [
+  "on-bilgilendirme",
+  "mesafeli-satis-sozlesmesi",
   "kvkk",
   "gizlilik-politikasi",
-  "mesafeli-satis-sozlesmesi",
+  "teslimat-ve-iade",
 ] as const;
 
 export type LegalSnapshot = {

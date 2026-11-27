@@ -20,7 +20,7 @@ export default async function AdminLoginPage() {
       <div className="w-full max-w-sm">
         <div className="text-center">
           <p className="font-heading text-xl font-medium tracking-[0.18em] uppercase">
-            {settings.siteShortName || "Zoyo"}
+            {settings.siteShortName || "Pink Home"}
           </p>
           <p className="mt-1 text-sm text-muted-foreground">Yönetim Paneli</p>
         </div>

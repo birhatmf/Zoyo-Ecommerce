@@ -20,6 +20,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     "/gizlilik-politikasi",
     "/mesafeli-satis-sozlesmesi",
     "/teslimat-ve-iade",
+    "/on-bilgilendirme",
+    "/cerez-politikasi",
+    "/kullanim-kosullari",
+    "/kvkk-basvuru",
   ];
 
   const [products, categories] = await Promise.all([

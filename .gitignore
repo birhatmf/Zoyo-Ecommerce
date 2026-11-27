@@ -50,3 +50,6 @@ src/generated
 
 # pm2 logs
 /logs
+
+# Ajan ayarlari (yerel; kimlik bilgisi icerebilir)
+.commandcode/

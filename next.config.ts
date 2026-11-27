@@ -10,6 +10,27 @@ const allowedImageHosts = (process.env.NEXT_IMAGE_REMOTE_HOSTS ?? "")
   .filter((host) => host.length > 0 && host !== "*" && host !== "**");
 
 const nextConfig: NextConfig = {
+  // Yasal sayfaların şartnamedeki eski adlarından güncel adreslere kalıcı
+  // yönlendirme. Mevcut URL'ler ve footer linkleri değişmez.
+  async redirects() {
+    return [
+      {
+        source: "/on-bilgilendirme-formu",
+        destination: "/on-bilgilendirme",
+        permanent: true,
+      },
+      {
+        source: "/iptal-iade-ve-teslimat",
+        destination: "/teslimat-ve-iade",
+        permanent: true,
+      },
+      {
+        source: "/gizlilik-ve-cerez-politikasi",
+        destination: "/gizlilik-politikasi",
+        permanent: true,
+      },
+    ];
+  },
   // Güvenlik başlıkları: tüm yanıtlar için statik değerler.
   // CSP, istek başına nonce gerektirdiğinden src/proxy.ts'te ayarlanır.
   async headers() {

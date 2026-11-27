@@ -28,7 +28,7 @@ export default async function AdminFooterContentPage() {
     getStorefrontText("footer.contactHeading"),
   ]);
 
-  const siteName = settings.siteName || "Zoyo Mobilya";
+  const siteName = settings.siteName || "Pink Home";
 
   return (
     <div className="max-w-4xl">

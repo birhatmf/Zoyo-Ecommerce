@@ -13,7 +13,7 @@ export async function Header({ overlay = false }: { overlay?: boolean }) {
     getStorefrontTexts(),
   ]);
 
-  const siteName = settings.siteShortName || settings.siteName || "Zoyo";
+  const siteName = settings.siteShortName || settings.siteName || "Pink Home";
   const waLink = settings.whatsapp
     ? whatsappUrl(settings.whatsapp, "Merhaba, ürünleriniz hakkında bilgi almak istiyorum.")
     : null;

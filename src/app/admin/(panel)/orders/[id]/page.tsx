@@ -19,6 +19,7 @@ import { PRODUCTION_STAGE_LABELS } from "@/lib/order-production";
 import { formatPrice, whatsappUrl } from "@/lib/format";
 import { prisma } from "@/lib/prisma";
 import { ConfirmDeleteButton } from "@/components/admin/confirm-delete-button";
+import { OrderEmailResend } from "@/components/admin/order-email-resend";
 import { OrderManagePanel } from "@/components/admin/order-manage-panel";
 import { OrderNotes } from "@/components/admin/order-notes";
 import { PrintButton } from "@/components/admin/print-button";
@@ -467,6 +468,9 @@ export default async function AdminOrderDetailPage({ params }: OrderDetailPagePr
           {/* C. Yönetici Maddeleri & Notlar */}
           <OrderNotes orderId={order.id} notes={order.notes} templates={noteTemplates} />
 
+          {/* Yasal onaylar (KVKK ispat kaydı) */}
+          <LegalConsentCard order={order} />
+
           {/* D. Sipariş Geçmişi (audit) */}
           <section className="rounded-md border border-border bg-card p-5">
             <h2 className="text-sm font-medium">Sipariş Geçmişi</h2>
@@ -502,6 +506,11 @@ export default async function AdminOrderDetailPage({ params }: OrderDetailPagePr
             adminNote={order.adminNote}
           />
 
+          {/* Tekrar / manuel e-posta gönderimi */}
+          <div className="mt-4">
+            <OrderEmailResend orderId={order.id} hasEmail={Boolean(order.email)} />
+          </div>
+
           {/* Üretim durumu özeti */}
           <div className="mt-4 rounded-md border border-border bg-card p-5">
             <div className="flex items-center justify-between">
@@ -532,5 +541,99 @@ export default async function AdminOrderDetailPage({ params }: OrderDetailPagePr
         </aside>
       </div>
     </div>
+  );
+}
+
+const CONSENT_LABELS: Record<string, string> = {
+  preliminaryInfo: "Ön Bilgilendirme Formu",
+  distanceSales: "Mesafeli Satış Sözleşmesi",
+  kvkk: "KVKK Aydınlatma Metni",
+  privacy: "Gizlilik Politikası",
+};
+
+type LegalSnapshotEntry = { slug?: string; title?: string; version?: string };
+
+function LegalConsentCard({
+  order,
+}: {
+  order: {
+    acceptedTerms: unknown;
+    acceptedLegal: unknown;
+    consentIp: string | null;
+    consentUserAgent: string | null;
+  };
+}) {
+  const terms =
+    order.acceptedTerms && typeof order.acceptedTerms === "object"
+      ? (order.acceptedTerms as Record<string, unknown>)
+      : null;
+  const acceptedAt =
+    typeof terms?.acceptedAt === "string" ? terms.acceptedAt : null;
+
+  const acceptedKeys = terms
+    ? Object.keys(CONSENT_LABELS).filter((key) => terms[key] === true)
+    : [];
+
+  const snapshot = Array.isArray(order.acceptedLegal)
+    ? (order.acceptedLegal as LegalSnapshotEntry[])
+    : [];
+
+  return (
+    <section className="rounded-md border border-border bg-card p-5">
+      <h2 className="text-sm font-medium">Yasal Onaylar</h2>
+      {!terms ? (
+        <p className="mt-3 text-sm text-muted-foreground">
+          Bu sipariş için yasal onay kaydı yok.
+        </p>
+      ) : (
+        <>
+          <ul className="mt-3 space-y-1.5 text-sm">
+            {acceptedKeys.length > 0 ? (
+              acceptedKeys.map((key) => (
+                <li key={key} className="flex items-start gap-2">
+                  <span aria-hidden="true" className="mt-0.5 text-emerald-600">✓</span>
+                  <span>{CONSENT_LABELS[key]}</span>
+                </li>
+              ))
+            ) : (
+              <li className="text-muted-foreground">Onay kalemi kaydı yok.</li>
+            )}
+          </ul>
+          <dl className="mt-4 grid gap-x-6 gap-y-2 text-xs sm:grid-cols-2">
+            <div>
+              <dt className="text-muted-foreground">Onay zamanı</dt>
+              <dd>{acceptedAt ? formatDate(new Date(acceptedAt)) : "—"}</dd>
+            </div>
+            <div>
+              <dt className="text-muted-foreground">IP adresi</dt>
+              <dd>{order.consentIp ?? "—"}</dd>
+            </div>
+            <div className="sm:col-span-2">
+              <dt className="text-muted-foreground">Tarayıcı (User-Agent)</dt>
+              <dd className="break-all">{order.consentUserAgent ?? "—"}</dd>
+            </div>
+          </dl>
+          {snapshot.length > 0 && (
+            <div className="mt-4 border-t border-border pt-3">
+              <p className="text-xs text-muted-foreground">
+                Kabul edilen metin sürümleri
+              </p>
+              <ul className="mt-2 space-y-1 text-xs">
+                {snapshot.map((entry, index) => (
+                  <li key={`${entry.slug ?? index}`}>
+                    <span className="font-medium">{entry.title ?? entry.slug}</span>
+                    {entry.version && (
+                      <span className="text-muted-foreground">
+                        {" "}— {new Date(entry.version).toLocaleDateString("tr-TR")}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </>
+      )}
+    </section>
   );
 }

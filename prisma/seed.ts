@@ -4,6 +4,8 @@ import { hashSync } from "bcryptjs";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client";
 
+import { LEGAL_FOOTER_LINKS, LEGAL_PAGES, type LegalPageSeed } from "./legal-content";
+
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) {
   throw new Error("DATABASE_URL is not set");
@@ -53,8 +55,8 @@ async function main() {
 
   // ---------- Site settings ----------
   const defaultSettings: Record<string, string> = {
-    siteName: "Zoyo Mobilya",
-    siteShortName: "Zoyo",
+    siteName: "Pink Home",
+    siteShortName: "Pink Home",
     siteDescription:
       "El işçiliği, doğal malzemeler ve zamansız tasarımlarla butik ahşap mobilya üretimi.",
     logoUrl: "",
@@ -63,15 +65,26 @@ async function main() {
     footerLogoUrl: "",
     phone: "+905550000000",
     whatsapp: "+905550000000",
-    email: "info@zoyo.example.com",
+    email: "info@pinkhometr.com.tr",
     address: "",
     instagram: "",
     facebook: "",
     youtube: "",
     workingHours: "Hafta içi 09:00 - 18:00",
-    orderPrefix: "ZY",
+    orderPrefix: "PH",
     currency: "TRY",
-    footerCopyright: `© ${new Date().getFullYear()} Zoyo Mobilya. Tüm hakları saklıdır.`,
+    footerCopyright: `© ${new Date().getFullYear()} Pink Home. Tüm hakları saklıdır.`,
+    // ETK künyesi / ETBİS / sanal POS (Ayarlar → Künye & Yasal)
+    companyLegalName: "",
+    mersisNo: "",
+    taxOffice: "",
+    taxNumber: "",
+    kepAddress: "",
+    kvkkEmail: "",
+    etbisUrl: "",
+    etbisQrUrl: "",
+    paymentProvider: "Nkolay",
+    paymentLogosUrl: "",
   };
 
   for (const [key, value] of Object.entries(defaultSettings)) {
@@ -109,7 +122,7 @@ async function main() {
     "cart.total": "Toplam",
     "cart.checkout": "Siparişi Tamamla",
     "cart.noOnlinePayment":
-      "Online ödeme alınmamaktadır. Sipariş talebiniz firma tarafından onaylandıktan sonra sizinle iletişime geçilir.",
+      "Ödeme, kredi kartı (3D Secure) veya havale/EFT ile yapılabilir. Sipariş talebiniz onaylandıktan sonra sizinle iletişime geçilir.",
     "cart.removeItem": "sepetten çıkar",
     "cart.decrease": "Miktarı azalt",
     "cart.increase": "Miktarı artır",
@@ -124,7 +137,7 @@ async function main() {
     "checkout.summary": "Sipariş Özeti",
     "checkout.submit": "Sipariş Talebi Oluştur",
     "checkout.noOnlinePayment":
-      "Online ödeme alınmamaktadır. Sipariş talebiniz firma tarafından onaylandıktan sonra sizinle iletişime geçilir.",
+      "Ödeme, kredi kartı (3D Secure) veya havale/EFT ile yapılabilir. Sipariş talebiniz onaylandıktan sonra sizinle iletişime geçilir.",
     "checkout.acceptSuffix": "okudum ve kabul ediyorum.",
     "orderSuccess.eyebrow": "Sipariş Talebiniz Alındı",
     "orderSuccess.title": "Teşekkürler!",
@@ -134,7 +147,7 @@ async function main() {
     "orderSuccess.total": "Toplam",
     "orderSuccess.bankHeading": "Banka Bilgileri",
     "orderSuccess.noOnlinePayment":
-      "Online ödeme alınmamaktadır. Ödeme yapmak isterseniz aşağıdaki hesaplara transfer gerçekleştirebilirsiniz.",
+      "Ödemenizi kredi kartı (3D Secure) ile online veya aşağıdaki hesaplara havale/EFT ile gerçekleştirebilirsiniz.",
     "orderSuccess.contactHeading": "İletişime Geçin",
     "orderSuccess.contactHint":
       "Siparişiniz hakkında soru sormak veya bilgi almak için bize ulaşabilirsiniz.",
@@ -305,7 +318,7 @@ async function main() {
     await prisma.bankAccount.create({
       data: {
         bankName: "Örnek Bankası",
-        accountHolder: "Zoyo Mobilya Ltd. Şti.",
+        accountHolder: "Pink Home",
         iban: "TR000000000000000000000000",
         description: "Sipariş ödemeleri için",
         active: true,
@@ -316,57 +329,39 @@ async function main() {
   console.log("✔ Bank account");
 
   // ---------- CMS pages ----------
-  const cmsPages = [
-    {
-      title: "KVKK Aydınlatma Metni",
-      slug: "kvkk",
-      type: "LEGAL" as const,
-      content:
-        "<p>6698 sayılı Kişisel Verilerin Korunması Kanunu kapsamında aydınlatma metni buraya gelir.</p>",
-    },
-    {
-      title: "Gizlilik Politikası",
-      slug: "gizlilik-politikasi",
-      type: "LEGAL" as const,
-      content: "<p>Gizlilik politikası içeriği buraya gelir.</p>",
-    },
-    {
-      title: "Mesafeli Satış Sözleşmesi",
-      slug: "mesafeli-satis-sozlesmesi",
-      type: "LEGAL" as const,
-      content: "<p>Mesafeli satış sözleşmesi içeriği buraya gelir.</p>",
-    },
-    {
-      title: "Teslimat ve İade Politikası",
-      slug: "teslimat-ve-iade",
-      type: "LEGAL" as const,
-      content: "<p>Teslimat ve iade politikası içeriği buraya gelir.</p>",
-    },
+  // Yasal metinler prisma/legal-content.ts içinde tanımlıdır (tek kaynak).
+  const corporatePages: LegalPageSeed[] = [
     {
       title: "Hakkımızda",
       slug: "hakkimizda",
-      type: "CORPORATE" as const,
+      type: "CORPORATE",
       content: "<p>Firma hakkında içerik buraya gelir.</p>",
     },
     {
       title: "İletişim",
       slug: "iletisim",
-      type: "CORPORATE" as const,
+      type: "CORPORATE",
       content: "<p>İletişim bilgileri buraya gelir.</p>",
     },
   ];
 
-  for (const page of cmsPages) {
+  for (const page of [...LEGAL_PAGES, ...corporatePages]) {
     await prisma.cmsPage.upsert({
       where: { slug: page.slug },
       update: {},
-      create: page,
+      create: {
+        title: page.title,
+        slug: page.slug,
+        type: page.type,
+        content: page.content,
+        seoDescription: page.seoDescription ?? null,
+      },
     });
   }
-  console.log("✔ CMS pages");
+  console.log(`✔ CMS pages (${LEGAL_PAGES.length + corporatePages.length})`);
 
   // ---------- Footer link groups ----------
-  const corporateGroup = await prisma.footerLinkGroup.upsert({
+  await prisma.footerLinkGroup.upsert({
     where: { id: "a0000000-0000-4000-8000-000000000001" },
     update: {},
     create: {
@@ -382,7 +377,7 @@ async function main() {
     },
   });
 
-  const legalGroup = await prisma.footerLinkGroup.upsert({
+  await prisma.footerLinkGroup.upsert({
     where: { id: "a0000000-0000-4000-8000-000000000002" },
     update: {},
     create: {
@@ -390,12 +385,10 @@ async function main() {
       title: "Yasal",
       sortOrder: 1,
       links: {
-        create: [
-          { label: "KVKK", url: "/kvkk", sortOrder: 0 },
-          { label: "Gizlilik Politikası", url: "/gizlilik-politikasi", sortOrder: 1 },
-          { label: "Mesafeli Satış Sözleşmesi", url: "/mesafeli-satis-sozlesmesi", sortOrder: 2 },
-          { label: "Teslimat ve İade", url: "/teslimat-ve-iade", sortOrder: 3 },
-        ],
+        create: LEGAL_FOOTER_LINKS.map((link, index) => ({
+          ...link,
+          sortOrder: index,
+        })),
       },
     },
   });

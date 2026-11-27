@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { getSiteSettings } from "@/lib/settings";
 
 import { buildOrderEmail, type OrderEmailType } from "./order-templates";
-import { isMailEnabled, sendMail } from "./resend";
+import { isMailEnabled, sendMail } from "./mailer";
 
 /** Hangi sipariş durumu müşteriye e-posta gönderir. null = gönderilmez. */
 const STATUS_EMAIL: Record<OrderStatus, OrderEmailType | null> = {
@@ -38,27 +38,56 @@ export async function notifyOrderStatusChanged(
   await deliver(orderId, type);
 }
 
-async function deliver(orderId: string, type: OrderEmailType): Promise<void> {
-  if (!isMailEnabled()) return;
+export type DeliverResult =
+  | { ok: true }
+  | { ok: false; error: string };
+
+type DeliverOptions = {
+  /** Müşteriye gösterilecek ek not (manuel gönderimde). */
+  customNote?: string | null;
+  /** true ise idempotency kaydı yok sayılır (tekrar gönderim). */
+  force?: boolean;
+  /** false ise OrderEmail kaydı yazılmaz (manuel gönderimde). */
+  persist?: boolean;
+};
+
+async function deliver(
+  orderId: string,
+  type: OrderEmailType,
+  options: DeliverOptions = {},
+): Promise<DeliverResult> {
+  const { customNote = null, force = false, persist = true } = options;
+
+  if (!isMailEnabled()) {
+    return {
+      ok: false,
+      error:
+        "E-posta gönderimi kapalı (MAIL_ENABLED, MAILFLARE_API_KEY veya MAILFLARE_MAILBOX_ID).",
+    };
+  }
 
   try {
-    const existing = await prisma.orderEmail.findUnique({
-      where: { orderId_type: { orderId, type } },
-      select: { status: true },
-    });
-    if (existing?.status === "SENT") return;
+    if (!force) {
+      const existing = await prisma.orderEmail.findUnique({
+        where: { orderId_type: { orderId, type } },
+        select: { status: true },
+      });
+      if (existing?.status === "SENT") return { ok: true };
+    }
 
     const order = await prisma.order.findUnique({
       where: { id: orderId },
       include: { items: true },
     });
-    if (!order) return;
+    if (!order) return { ok: false, error: "Sipariş bulunamadı." };
 
     if (!order.email) {
-      await record(orderId, type, "SKIPPED", {
-        error: "Müşteri e-posta adresi yok",
-      });
-      return;
+      if (persist) {
+        await record(orderId, type, "SKIPPED", {
+          error: "Müşteri e-posta adresi yok",
+        });
+      }
+      return { ok: false, error: "Müşterinin e-posta adresi kayıtlı değil." };
     }
 
     const bankAccounts =
@@ -70,14 +99,22 @@ async function deliver(orderId: string, type: OrderEmailType): Promise<void> {
         : [];
 
     if (type === "PAYMENT_PENDING" && bankAccounts.length === 0) {
-      await record(orderId, type, "SKIPPED", {
-        error: "Aktif banka hesabı yok",
-      });
-      return;
+      if (persist) {
+        await record(orderId, type, "SKIPPED", {
+          error: "Aktif banka hesabı yok",
+        });
+      }
+      return { ok: false, error: "Aktif banka hesabı yok." };
     }
 
     const settings = await getSiteSettings();
-    const content = buildOrderEmail({ type, order, settings, bankAccounts });
+    const content = buildOrderEmail({
+      type,
+      order,
+      settings,
+      bankAccounts,
+      customNote,
+    });
 
     const providerId = await sendMail({
       to: order.email,
@@ -86,17 +123,34 @@ async function deliver(orderId: string, type: OrderEmailType): Promise<void> {
       text: content.text,
     });
 
-    await record(orderId, type, "SENT", {
-      providerId: providerId || null,
-      sentAt: new Date(),
-    });
+    if (persist) {
+      await record(orderId, type, "SENT", {
+        providerId: providerId || null,
+        sentAt: new Date(),
+      });
+    }
+
+    return { ok: true };
   } catch (error) {
     console.error(`[order-email] ${type} gönderilemedi (${orderId})`, error);
-    await record(orderId, type, "FAILED", {
-      error:
-        error instanceof Error ? error.message.slice(0, 500) : "Bilinmeyen hata",
-    }).catch(() => undefined);
+    const message =
+      error instanceof Error ? error.message.slice(0, 500) : "Bilinmeyen hata";
+    if (persist) {
+      await record(orderId, type, "FAILED", { error: message }).catch(
+        () => undefined,
+      );
+    }
+    return { ok: false, error: message };
   }
+}
+
+/** Admin panelinden elle/tekrar e-posta gönderimi. */
+export async function resendOrderEmail(
+  orderId: string,
+  type: OrderEmailType,
+  customNote?: string | null,
+): Promise<DeliverResult> {
+  return deliver(orderId, type, { customNote, force: true, persist: false });
 }
 
 async function record(

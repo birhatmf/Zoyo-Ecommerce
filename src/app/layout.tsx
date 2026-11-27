@@ -15,7 +15,7 @@ const fraunces = Fraunces({
 });
 
 export async function generateMetadata(): Promise<Metadata> {
-  let siteName = "Zoyo Mobilya";
+  let siteName = "Pink Home";
   let description =
     "El işçiliği, doğal malzemeler ve zamansız tasarımlarla butik ahşap mobilya üretimi.";
   let faviconUrl: string | undefined;

@@ -5,6 +5,7 @@ import { PREVIEW_COOKIE } from "@/lib/maintenance";
 import { prisma } from "@/lib/prisma";
 import { getSiteSettings } from "@/lib/settings";
 import { getStorefrontTexts } from "@/lib/storefront-text";
+import { CookieConsent } from "@/components/storefront/cookie-consent";
 import { Footer } from "@/components/storefront/footer";
 import { Header } from "@/components/storefront/header";
 import { MaintenanceScreen } from "@/components/storefront/maintenance";
@@ -62,6 +63,7 @@ export default async function StoreLayout({
         {children}
       </main>
       <Footer />
+      <CookieConsent />
       {settings.whatsapp && (
         <WhatsappFloat
           phone={settings.whatsapp}

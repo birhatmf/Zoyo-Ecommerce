@@ -20,6 +20,11 @@ const sections = [
     description: "Telefon, WhatsApp, e-posta, adres, sosyal medya.",
   },
   {
+    href: "/admin/settings/legal",
+    title: "Künye & Yasal",
+    description: "Ticari unvan, MERSİS, vergi bilgileri, KEP, ETBİS, ödeme logoları ve Nkolay POS anahtarları.",
+  },
+  {
     href: "/admin/settings/bank",
     title: "Banka Hesapları",
     description: "IBAN bilgileri; sipariş sonrası ekranda gösterilir.",

@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { MessageCircle, Phone } from "lucide-react";
+import { CheckCircle2, MessageCircle, Phone } from "lucide-react";
 
+import { CartClearOnMount } from "@/components/storefront/cart-clear-on-mount";
 import { CopyIbanButton } from "@/components/storefront/copy-iban-button";
 import { formatPrice, telUrl, whatsappUrl } from "@/lib/format";
 import { prisma } from "@/lib/prisma";
@@ -15,17 +16,28 @@ export const metadata: Metadata = {
 };
 
 type SuccessPageProps = {
-  searchParams: Promise<{ order?: string }>;
+  searchParams: Promise<{ order?: string; payment?: string }>;
 };
 
 export default async function OrderSuccessPage({ searchParams }: SuccessPageProps) {
-  const { order: orderNumber } = await searchParams;
+  const { order: orderNumber, payment } = await searchParams;
   if (!orderNumber) notFound();
 
   const [order, bankAccounts, settings, texts] = await Promise.all([
     prisma.order.findFirst({
       where: { orderNumber },
-      select: { orderNumber: true, total: true, status: true },
+      select: {
+        orderNumber: true,
+        total: true,
+        status: true,
+        paidAt: true,
+        payments: {
+          where: { status: "PAID" },
+          orderBy: { paidAt: "desc" },
+          take: 1,
+          select: { authCode: true, installment: true },
+        },
+      },
     }),
     prisma.bankAccount.findMany({
       where: { active: true },
@@ -37,6 +49,10 @@ export default async function OrderSuccessPage({ searchParams }: SuccessPageProp
 
   if (!order) notFound();
 
+  // Kart ödemesi onaylandıysa sepet temizlenir (ödeme öncesi temizlenmedi).
+  const isPaid = order.status === "PAID" || Boolean(order.paidAt);
+  const paidPayment = order.payments[0];
+
   const waLink = settings.whatsapp
     ? whatsappUrl(
         settings.whatsapp,
@@ -46,16 +62,29 @@ export default async function OrderSuccessPage({ searchParams }: SuccessPageProp
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-16 sm:px-6 md:py-20">
+      <CartClearOnMount active={isPaid || payment === "success"} />
+
       <div className="text-center">
         <p className="text-xs font-medium tracking-[0.2em] text-accent uppercase">
-          {texts["orderSuccess.eyebrow"]}
+          {isPaid ? texts["orderSuccess.paidEyebrow"] : texts["orderSuccess.eyebrow"]}
         </p>
         <h1 className="mt-4 font-heading text-3xl font-medium sm:text-4xl">
-          {texts["orderSuccess.title"]}
+          {isPaid ? texts["orderSuccess.paidTitle"] : texts["orderSuccess.title"]}
         </h1>
         <p className="mt-4 leading-relaxed text-muted-foreground">
-          {texts["orderSuccess.message"]}
+          {isPaid ? texts["orderSuccess.paidMessage"] : texts["orderSuccess.message"]}
         </p>
+
+        {isPaid && (
+          <p className="mt-4 inline-flex items-center gap-2 rounded-full border border-emerald-600/20 bg-emerald-50 px-4 py-1.5 text-xs font-medium text-emerald-800">
+            <CheckCircle2 className="size-4" />
+            Ödeme alındı
+            {paidPayment?.installment && paidPayment.installment > 1
+              ? ` · ${paidPayment.installment} taksit`
+              : ""}
+            {paidPayment?.authCode ? ` · Onay kodu: ${paidPayment.authCode.slice(-6)}` : ""}
+          </p>
+        )}
 
         <div className="mx-auto mt-8 inline-flex flex-col items-center gap-1 rounded-md border border-border bg-secondary/60 px-8 py-5">
           <span className="text-xs text-muted-foreground">{texts["orderSuccess.orderNumber"]}</span>
@@ -68,7 +97,7 @@ export default async function OrderSuccessPage({ searchParams }: SuccessPageProp
         </div>
       </div>
 
-      {bankAccounts.length > 0 && (
+      {!isPaid && bankAccounts.length > 0 && (
         <section className="mt-12 border-t border-border pt-10">
           <h2 className="font-heading text-lg font-medium">{texts["orderSuccess.bankHeading"]}</h2>
           <p className="mt-2 text-sm leading-relaxed text-muted-foreground">

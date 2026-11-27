@@ -24,6 +24,8 @@ type BuildInput = {
   order: OrderWithItems;
   settings: SiteSettings;
   bankAccounts: BankAccount[];
+  /** Adminin "tekrar mail gönder" sırasında eklediği, müşteriye görünen not. */
+  customNote?: string | null;
 };
 
 export type OrderEmailContent = {
@@ -161,6 +163,7 @@ export function buildOrderEmail({
   order,
   settings,
   bankAccounts,
+  customNote,
 }: BuildInput): OrderEmailContent {
   const siteName = settings.siteName || "Pink Home";
   const title = TITLES[type];
@@ -174,6 +177,14 @@ export function buildOrderEmail({
        <div style="margin-top:4px;"><strong>Teslimat adresi:</strong> ${escapeHtml(addressLine(order))}</div>`,
     ),
   ];
+
+  if (customNote) {
+    bodyParts.push(
+      renderInfoBox(
+        `<div style="color:#78716c;font-size:12px;margin-bottom:4px;">Siparişinizle ilgili not</div>${escapeHtml(customNote)}`,
+      ),
+    );
+  }
 
   if (type === "PAYMENT_PENDING") {
     if (bankAccounts.length > 0) bodyParts.push(paymentHtml(order, bankAccounts));
@@ -251,6 +262,9 @@ export function buildOrderEmail({
 
   if (type === "PAYMENT_PENDING" && bankAccounts.length > 0) {
     textParts.push("", paymentText(order, bankAccounts));
+  }
+  if (customNote) {
+    textParts.push("", `Siparişinizle ilgili not: ${customNote}`);
   }
   if (type === "PAYMENT_PENDING") {
     textParts.push("", "Kargo/teslimat bedeli ayrıca bildirilecektir.");

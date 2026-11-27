@@ -36,7 +36,7 @@ const storefrontTexts: Record<string, string> = {
   "cart.total": "Toplam",
   "cart.checkout": "Siparişi Tamamla",
   "cart.noOnlinePayment":
-    "Online ödeme alınmamaktadır. Sipariş talebiniz firma tarafından onaylandıktan sonra sizinle iletişime geçilir.",
+    "Ödeme, kredi kartı (3D Secure) veya havale/EFT ile yapılabilir. Sipariş talebiniz onaylandıktan sonra sizinle iletişime geçilir.",
   "cart.removeItem": "sepetten çıkar",
   "cart.decrease": "Miktarı azalt",
   "cart.increase": "Miktarı artır",
@@ -50,7 +50,7 @@ const storefrontTexts: Record<string, string> = {
   "checkout.summary": "Sipariş Özeti",
   "checkout.submit": "Sipariş Talebi Oluştur",
   "checkout.noOnlinePayment":
-    "Online ödeme alınmamaktadır. Sipariş talebiniz firma tarafından onaylandıktan sonra sizinle iletişime geçilir.",
+    "Ödeme, kredi kartı (3D Secure) veya havale/EFT ile yapılabilir. Sipariş talebiniz onaylandıktan sonra sizinle iletişime geçilir.",
   "checkout.acceptSuffix": "okudum ve kabul ediyorum.",
   "orderSuccess.eyebrow": "Sipariş Talebiniz Alındı",
   "orderSuccess.title": "Teşekkürler!",
@@ -60,7 +60,7 @@ const storefrontTexts: Record<string, string> = {
   "orderSuccess.total": "Toplam",
   "orderSuccess.bankHeading": "Banka Bilgileri",
   "orderSuccess.noOnlinePayment":
-    "Online ödeme alınmamaktadır. Ödeme yapmak isterseniz aşağıdaki hesaplara transfer gerçekleştirebilirsiniz.",
+    "Ödemenizi kredi kartı (3D Secure) ile online veya aşağıdaki hesaplara havale/EFT ile gerçekleştirebilirsiniz.",
   "orderSuccess.contactHeading": "İletişime Geçin",
   "orderSuccess.contactHint":
     "Siparişiniz hakkında soru sormak veya bilgi almak için bize ulaşabilirsiniz.",

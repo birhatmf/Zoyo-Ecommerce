@@ -15,7 +15,7 @@ export default async function AdminNavbarPage() {
     getActiveCategories(),
   ]);
 
-  const siteName = settings.siteShortName || settings.siteName || "Zoyo";
+  const siteName = settings.siteShortName || settings.siteName || "Pink Home";
 
   return (
     <div className="max-w-5xl">

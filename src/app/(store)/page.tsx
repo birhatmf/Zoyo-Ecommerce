@@ -38,7 +38,7 @@ export default async function HomePage() {
     : null;
 
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "";
-  const siteName = settings.siteName || "Zoyo Mobilya";
+  const siteName = settings.siteName || "Pink Home";
   const structuredData = {
     "@context": "https://schema.org",
     "@graph": [

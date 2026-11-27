@@ -44,7 +44,24 @@ const SETTING_KEYS = [
   "maintenanceMode",
   "maintenanceMessage",
   "footerLogoHeight",
+  "footerCopyright",
+  // ETK / ETBİS / sanal POS künye alanları
+  "companyLegalName",
+  "mersisNo",
+  "taxOffice",
+  "taxNumber",
+  "kepAddress",
+  "kvkkEmail",
+  "etbisUrl",
+  "etbisQrUrl",
+  "paymentProvider",
+  "paymentLogosUrl",
 ] as const;
+
+// NOT: Nkolay anahtarları (nkolaySx, nkolaySecretKey, ...) bilinçli olarak bu
+// listede DEĞİLDİR. Bu liste düz metin yazan genel formu besler; Nkolay
+// değerleri yalnızca src/app/admin/(panel)/settings/legal/payment-actions.ts
+// üzerinden, şifrelenerek yazılmalıdır.
 
 export async function saveSettingsAction(
   _previousState: SettingsActionState,

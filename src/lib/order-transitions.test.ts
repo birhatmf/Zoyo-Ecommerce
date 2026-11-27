@@ -12,11 +12,13 @@ describe("order status transitions", () => {
     assert.equal(canTransition("PENDING", "PENDING"), true);
   });
 
-  it("allows PENDING -> APPROVED and CANCELLED only", () => {
+  it("allows PENDING -> APPROVED, PAID and CANCELLED", () => {
     assert.equal(canTransition("PENDING", "APPROVED"), true);
     assert.equal(canTransition("PENDING", "CANCELLED"), true);
-    assert.equal(canTransition("PENDING", "PAID"), false);
+    // Sanal POS callback'i ödemeyi onayladığında doğrudan PAID'e geçilir.
+    assert.equal(canTransition("PENDING", "PAID"), true);
     assert.equal(canTransition("PENDING", "COMPLETED"), false);
+    assert.equal(canTransition("PENDING", "SHIPPED"), false);
   });
 
   it("allows full forward flow", () => {

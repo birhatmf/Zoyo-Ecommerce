@@ -3,15 +3,15 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertCircle } from "lucide-react";
+import { AlertCircle, CreditCard, Landmark } from "lucide-react";
 
 import { clearCart } from "@/lib/cart";
 import { formatPrice } from "@/lib/format";
 import type { StorefrontTextKey } from "@/lib/storefront-text";
-import {
-  effectivePrice,
-  useCartProducts,
-} from "@/lib/use-cart-products";
+import { effectivePrice, useCartProducts } from "@/lib/use-cart-products";
+import { LegalModal } from "@/components/storefront/legal-modal";
+
+type PaymentMethod = "CARD" | "TRANSFER";
 
 type FormState = {
   customerFirstName: string;
@@ -29,9 +29,13 @@ type FormState = {
   taxNumber: string;
   invoiceAddress: string;
   note: string;
+  paymentMethod: PaymentMethod;
+  installment: number;
+  acceptPreliminaryInfo: boolean;
   acceptDistanceSales: boolean;
   acceptKvkk: boolean;
   acceptPrivacy: boolean;
+  acceptMarketing: boolean;
 };
 
 const initialState: FormState = {
@@ -50,26 +54,86 @@ const initialState: FormState = {
   taxNumber: "",
   invoiceAddress: "",
   note: "",
+  paymentMethod: "CARD",
+  installment: 1,
+  acceptPreliminaryInfo: false,
   acceptDistanceSales: false,
   acceptKvkk: false,
   acceptPrivacy: false,
+  acceptMarketing: false,
 };
 
-const legalLinks = [
-  { name: "acceptDistanceSales" as const, label: "Mesafeli satış sözleşmesi", href: "/mesafeli-satis-sozlesmesi" },
-  { name: "acceptKvkk" as const, label: "KVKK aydınlatma metni", href: "/kvkk" },
-  { name: "acceptPrivacy" as const, label: "Gizlilik politikası", href: "/gizlilik-politikasi" },
+type LegalLink = {
+  name: "acceptPreliminaryInfo" | "acceptDistanceSales" | "acceptKvkk" | "acceptPrivacy";
+  label: string;
+  href: string;
+  slug: string;
+};
+
+const legalLinks: LegalLink[] = [
+  {
+    name: "acceptPreliminaryInfo",
+    label: "Ön bilgilendirme formu",
+    href: "/on-bilgilendirme",
+    slug: "on-bilgilendirme",
+  },
+  {
+    name: "acceptDistanceSales",
+    label: "Mesafeli satış sözleşmesi",
+    href: "/mesafeli-satis-sozlesmesi",
+    slug: "mesafeli-satis-sozlesmesi",
+  },
+  { name: "acceptKvkk", label: "KVKK aydınlatma metni", href: "/kvkk", slug: "kvkk" },
+  {
+    name: "acceptPrivacy",
+    label: "Gizlilik politikası",
+    href: "/gizlilik-politikasi",
+    slug: "gizlilik-politikasi",
+  },
 ];
+
+type PaymentFormResponse = {
+  orderNumber: string;
+  paymentUrl: string;
+  fields: Record<string, string>;
+};
+
+/** Banka ödeme sayfasına gizli form ile POST eder. */
+function submitPaymentForm({ paymentUrl, fields }: PaymentFormResponse) {
+  const form = document.createElement("form");
+  form.method = "POST";
+  form.action = paymentUrl;
+  form.style.display = "none";
+
+  for (const [name, value] of Object.entries(fields)) {
+    const input = document.createElement("input");
+    input.type = "hidden";
+    input.name = name;
+    input.value = value;
+    form.appendChild(input);
+  }
+
+  document.body.appendChild(form);
+  form.submit();
+}
 
 export function CheckoutForm({
   orderNotes = [],
   texts,
+  cardPaymentEnabled = true,
+  installments = [1],
 }: {
   orderNotes?: string[];
   texts?: Record<StorefrontTextKey, string>;
+  cardPaymentEnabled?: boolean;
+  installments?: number[];
 }) {
   const { cart, products, isLoading } = useCartProducts();
-  const [form, setForm] = useState<FormState>(initialState);
+  const [form, setForm] = useState<FormState>(() => ({
+    ...initialState,
+    // Kart ödemesi kapalıysa varsayılan havale/EFT olur.
+    paymentMethod: cardPaymentEnabled ? "CARD" : "TRANSFER",
+  }));
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState("");
   const [isPending, setIsPending] = useState(false);
@@ -128,6 +192,40 @@ export function CheckoutForm({
     });
   }
 
+  // Sözleşme modal'inde gösterilen canlı sipariş özeti.
+  const summary = (
+    <>
+      <p className="font-medium text-foreground">
+        {form.customerFirstName || "—"} {form.customerLastName}
+      </p>
+      <p className="mt-1 text-muted-foreground">
+        {form.address || "—"}, {form.district} {form.city}
+      </p>
+      <p className="text-muted-foreground">
+        {form.phone || "—"}
+        {form.email ? ` · ${form.email}` : ""}
+      </p>
+      <ul className="mt-3 space-y-1">
+        {activeItems.map((item) => {
+          const product = productMap.get(item.productId);
+          if (!product) return null;
+          return (
+            <li key={item.productId} className="flex justify-between gap-3">
+              <span>
+                {product.name} <span className="text-muted-foreground">× {item.quantity}</span>
+              </span>
+              <span className="shrink-0">{formatPrice(effectivePrice(product) * item.quantity)}</span>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="mt-2 flex justify-between border-t border-border pt-2 font-medium text-foreground">
+        <span>Toplam</span>
+        <span>{formatPrice(total)}</span>
+      </p>
+    </>
+  );
+
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setFormError("");
@@ -135,9 +233,11 @@ export function CheckoutForm({
     try {
       // Fatura adresi boşsa teslimat adresi kullanılır (form'daki vaat).
       const invoiceAddress = form.invoiceAddress.trim() || form.address.trim();
-      // form içindeki invoiceAddress'i override edeceğimiz için ayırıyoruz
       const payload = { ...form, invoiceAddress };
-      const response = await fetch("/api/orders", {
+      const endpoint =
+        form.paymentMethod === "CARD" ? "/api/payment/nkolay/init" : "/api/orders";
+
+      const response = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -148,12 +248,20 @@ export function CheckoutForm({
           })),
         }),
       });
+
       const data = await response.json();
       if (!response.ok) {
         setFieldErrors(data.fieldErrors ?? {});
         setFormError(data.error ?? "Sipariş oluşturulamadı. Lütfen tekrar deneyin.");
         return;
       }
+
+      if (form.paymentMethod === "CARD") {
+        // Sepet temizlenmez: ödeme yarıda kalırsa müşteri sepetini kaybetmesin.
+        submitPaymentForm(data as PaymentFormResponse);
+        return;
+      }
+
       clearCart();
       router.push(`/siparis/basarili?order=${encodeURIComponent(data.orderNumber)}`);
     } catch {
@@ -167,7 +275,7 @@ export function CheckoutForm({
     fieldErrors[name] ? "border-destructive" : undefined;
 
   return (
-    <form onSubmit={handleSubmit} className="grid gap-12 lg:grid-cols-[1fr_340px]">
+    <form onSubmit={handleSubmit} className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_380px]">
       <div className="space-y-10">
         <fieldset>
           <legend className="font-heading text-lg font-medium">{texts?.["checkout.contactHeading"] ?? "İletişim Bilgileri"}</legend>
@@ -364,33 +472,6 @@ export function CheckoutForm({
           </div>
         </fieldset>
 
-        <fieldset>
-          <legend className="font-heading text-lg font-medium">{texts?.["checkout.legalHeading"] ?? "Yasal Onaylar"}</legend>
-          <div className="mt-4 space-y-3">
-            {legalLinks.map((legal) => (
-              <label key={legal.name} className="flex cursor-pointer items-start gap-3 text-sm">
-                <input
-                  type="checkbox"
-                  required
-                  checked={form[legal.name]}
-                  onChange={(event) => update(legal.name, event.target.checked)}
-                  className="mt-0.5 size-4 accent-accent"
-                />
-                <span className="text-muted-foreground">
-                  <Link
-                    href={legal.href}
-                    target="_blank"
-                    className="underline underline-offset-4 hover:text-foreground"
-                  >
-                    {legal.label}
-                    </Link>{" "}
-                    {texts?.["checkout.acceptSuffix"] ?? "okudum ve kabul ediyorum."}
-                </span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
-
         {orderNotes.length > 0 && (
           <fieldset>
             <legend className="font-heading text-lg font-medium">{texts?.["checkout.notesHeading"] ?? "Sipariş Maddeleri"}</legend>
@@ -417,38 +498,185 @@ export function CheckoutForm({
       </div>
 
       <aside>
+        {/* Ödeme yöntemi + buton + yasal onaylar tek panelde: kaydırmadan
+            hepsi bir arada görünür. */}
         <div className="lg:sticky lg:top-24">
-          <h2 className="font-heading text-lg font-medium">{texts?.["checkout.summary"] ?? "Sipariş Özeti"}</h2>
-          <ul className="mt-4 divide-y divide-border border-y border-border">
-            {activeItems.map((item) => {
-              const product = productMap.get(item.productId)!;
-              return (
-                <li key={item.productId} className="flex items-start justify-between gap-4 py-3 text-sm">
-                  <span>
-                    {product.name}
-                    <span className="block text-xs text-muted-foreground">{item.quantity} adet</span>
+          <div className="rounded-lg border border-border bg-background">
+            <div className="p-5">
+              <h2 className="font-heading text-lg font-medium">{texts?.["checkout.summary"] ?? "Sipariş Özeti"}</h2>
+              <ul className="mt-3 divide-y divide-border border-y border-border">
+                {activeItems.map((item) => {
+                  const product = productMap.get(item.productId)!;
+                  return (
+                    <li key={item.productId} className="flex items-start justify-between gap-4 py-2.5 text-sm">
+                      <span>
+                        {product.name}
+                        <span className="block text-xs text-muted-foreground">{item.quantity} adet</span>
+                      </span>
+                      <span className="shrink-0 font-medium">
+                        {formatPrice(effectivePrice(product) * item.quantity)}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+              <div className="mt-3 flex items-center justify-between">
+                <span className="text-sm font-medium">{texts?.["cart.total"] ?? "Toplam"}</span>
+                <span className="font-heading text-xl">{formatPrice(total)}</span>
+              </div>
+
+              <p className="mt-5 mb-2 text-sm font-medium">
+                {texts?.["checkout.paymentHeading"] ?? "Ödeme Yöntemi"}
+              </p>
+              <div className={`grid gap-2 ${cardPaymentEnabled ? "grid-cols-2" : "grid-cols-1"}`}>
+                {(cardPaymentEnabled
+                  ? ([
+                      {
+                        value: "CARD",
+                        icon: <CreditCard className="size-4" />,
+                        title: "Kredi Kartı",
+                        description: "3D Secure",
+                      },
+                      {
+                        value: "TRANSFER",
+                        icon: <Landmark className="size-4" />,
+                        title: "Havale / EFT",
+                        description: "Hesap bilgileri",
+                      },
+                    ] as const)
+                  : ([
+                      {
+                        value: "TRANSFER",
+                        icon: <Landmark className="size-4" />,
+                        title: "Havale / EFT",
+                        description: "Hesap bilgileri",
+                      },
+                    ] as const)
+                ).map((option) => {
+                  const selected = form.paymentMethod === option.value;
+                  return (
+                    <label
+                      key={option.value}
+                      className={`flex cursor-pointer items-start gap-2 rounded-md border p-2.5 text-xs transition-colors ${
+                        selected ? "border-accent bg-accent/5" : "border-border hover:bg-muted/40"
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="paymentMethod"
+                        value={option.value}
+                        checked={selected}
+                        onChange={() => update("paymentMethod", option.value)}
+                        className="mt-0.5 size-3.5 accent-accent"
+                      />
+                      <span className="min-w-0">
+                        <span className="flex items-center gap-1.5 font-medium">
+                          {option.icon}
+                          {option.title}
+                        </span>
+                        <span className="mt-0.5 block text-muted-foreground">
+                          {option.description}
+                        </span>
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+
+              {cardPaymentEnabled && form.paymentMethod === "CARD" && installments.length > 1 && (
+                <div className="mt-3">
+                  <label
+                    htmlFor="installment"
+                    className="mb-1 block text-xs text-muted-foreground"
+                  >
+                    Taksit
+                  </label>
+                  <select
+                    id="installment"
+                    name="installment"
+                    value={form.installment}
+                    onChange={(event) => update("installment", Number(event.target.value))}
+                    className="w-full rounded-md border border-border bg-background px-2.5 py-2 text-sm outline-none focus:border-ring"
+                  >
+                    {installments.map((count) => (
+                      <option key={count} value={count}>
+                        {count === 1 ? "Tek çekim" : `${count} taksit`}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="mt-1 block text-[11px] leading-relaxed text-muted-foreground">
+                    Taksitli tutar ve vade farkı, ödeme sayfasında banka tarafından
+                    hesaplanır.
                   </span>
-                  <span className="shrink-0 font-medium">
-                    {formatPrice(effectivePrice(product) * item.quantity)}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={isPending || isLoading || total === 0}
+                className="mt-4 inline-flex h-11 w-full items-center justify-center rounded-md bg-accent text-sm font-medium text-accent-foreground transition-opacity hover:opacity-90 disabled:pointer-events-none disabled:opacity-50"
+              >
+                {isPending
+                  ? "İşleniyor..."
+                  : form.paymentMethod === "CARD"
+                    ? texts?.["checkout.submitCard"] ?? "Ödemeye Geç"
+                    : texts?.["checkout.submit"] ?? "Sipariş Talebi Oluştur"}
+              </button>
+
+              <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
+                {form.paymentMethod === "CARD"
+                  ? texts?.["checkout.cardNote"] ??
+                    "Kart bilgileriniz Nkolay'ın güvenli ödeme sayfasında girilir; sitemizde saklanmaz."
+                  : texts?.["checkout.noOnlinePayment"] ??
+                    "Havale/EFT seçeneğinde sipariş onayından sonra hesap bilgileri iletilir."}
+              </p>
+            </div>
+
+            {/* Yasal onaylar — butonun hemen altında, kaydırmadan erişilebilir. */}
+            <div className="border-t border-border bg-muted/20 p-4">
+              <p className="mb-2 text-xs font-medium text-muted-foreground">
+                {texts?.["checkout.legalHeading"] ?? "Yasal Onaylar"}
+              </p>
+              <div className="max-h-[42vh] space-y-2 overflow-y-auto pr-1 lg:max-h-none lg:overflow-visible">
+                {legalLinks.map((legal) => (
+                  <label key={legal.name} className="flex cursor-pointer items-start gap-2 text-xs">
+                    <input
+                      type="checkbox"
+                      required
+                      checked={form[legal.name]}
+                      onChange={(event) => update(legal.name, event.target.checked)}
+                      className="mt-0.5 size-3.5 shrink-0 accent-accent"
+                    />
+                    <span className="text-muted-foreground">
+                      <LegalModal slug={legal.slug} label={legal.label} summary={summary} />{" "}
+                      {texts?.["checkout.acceptSuffix"] ?? "okudum ve kabul ediyorum."}{" "}
+                      <Link
+                        href={legal.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="whitespace-nowrap text-[11px] text-muted-foreground/70 underline underline-offset-4 hover:text-foreground"
+                      >
+                        (yeni sekmede aç)
+                      </Link>
+                    </span>
+                  </label>
+                ))}
+
+                <label className="flex cursor-pointer items-start gap-2 border-t border-border pt-2 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={form.acceptMarketing}
+                    onChange={(event) => update("acceptMarketing", event.target.checked)}
+                    className="mt-0.5 size-3.5 shrink-0 accent-accent"
+                  />
+                  <span className="text-muted-foreground">
+                    {texts?.["checkout.acceptMarketing"] ??
+                      "Kampanya, indirim ve yeni ürünler hakkında e-posta/SMS ile bilgilendirilmek istiyorum. (Opsiyonel)"}
                   </span>
-                </li>
-              );
-            })}
-          </ul>
-          <div className="mt-4 flex items-center justify-between">
-            <span className="text-sm font-medium">{texts?.["cart.total"] ?? "Toplam"}</span>
-            <span className="font-heading text-xl">{formatPrice(total)}</span>
+                </label>
+              </div>
+            </div>
           </div>
-          <button
-            type="submit"
-            disabled={isPending || isLoading || total === 0}
-            className="mt-6 inline-flex h-11 w-full items-center justify-center rounded-md bg-accent text-sm font-medium text-accent-foreground transition-opacity hover:opacity-90 disabled:pointer-events-none disabled:opacity-50"
-          >
-            {isPending ? "Gönderiliyor..." : texts?.["checkout.submit"] ?? "Sipariş Talebi Oluştur"}
-          </button>
-          <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-            {texts?.["checkout.noOnlinePayment"] ?? "Online ödeme alınmamaktadır. Sipariş talebiniz firma tarafından onaylandıktan sonra sizinle iletişime geçilir."}
-          </p>
         </div>
       </aside>
     </form>

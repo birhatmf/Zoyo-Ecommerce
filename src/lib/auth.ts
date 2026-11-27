@@ -86,6 +86,26 @@ export async function requireRole(
   return admin;
 }
 
+/**
+ * API route'ları için yetki kontrolü. Oturum yoksa veya role yetersizse `null`
+ * döner — yönlendirme yapmaz (istemci JSON 401/403 bekler).
+ */
+export async function requireRoleForApi(
+  minimum: "ADMIN" | "EDITOR",
+): Promise<AdminSession | null> {
+  const adminId = await getSessionAdminId();
+  if (!adminId) return null;
+
+  const admin = await prisma.adminUser.findFirst({
+    where: { id: adminId, active: true },
+    select: { id: true, name: true, username: true, email: true, role: true },
+  });
+  if (!admin) return null;
+  if (ROLE_LEVEL[admin.role] < ROLE_LEVEL[minimum]) return null;
+
+  return admin;
+}
+
 export function isAdmin(admin: AdminSession): boolean {
   return admin.role === "ADMIN";
 }

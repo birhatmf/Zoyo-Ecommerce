@@ -52,7 +52,7 @@ export function FooterInlineEditor({
           {/* Marka / açıklama — Ayarlar → Firma & Marka'da yönetilir (salt okunur önizleme) */}
           <div>
             <div className="font-heading text-lg font-medium tracking-[0.18em] uppercase">
-              {siteShortName || "Zoyo"}
+              {siteShortName || "Pink Home"}
             </div>
             {settings.siteDescription && (
               <p className="mt-4 max-w-xs text-sm leading-relaxed text-primary-foreground/70">
