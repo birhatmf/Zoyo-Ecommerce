@@ -30,7 +30,6 @@ type FormState = {
   invoiceAddress: string;
   note: string;
   paymentMethod: PaymentMethod;
-  installment: number;
   acceptPreliminaryInfo: boolean;
   acceptDistanceSales: boolean;
   acceptKvkk: boolean;
@@ -55,7 +54,6 @@ const initialState: FormState = {
   invoiceAddress: "",
   note: "",
   paymentMethod: "CARD",
-  installment: 1,
   acceptPreliminaryInfo: false,
   acceptDistanceSales: false,
   acceptKvkk: false,
@@ -121,12 +119,10 @@ export function CheckoutForm({
   orderNotes = [],
   texts,
   cardPaymentEnabled = true,
-  installments = [1],
 }: {
   orderNotes?: string[];
   texts?: Record<StorefrontTextKey, string>;
   cardPaymentEnabled?: boolean;
-  installments?: number[];
 }) {
   const { cart, products, isLoading } = useCartProducts();
   const [form, setForm] = useState<FormState>(() => ({
@@ -582,34 +578,6 @@ export function CheckoutForm({
                   );
                 })}
               </div>
-
-              {cardPaymentEnabled && form.paymentMethod === "CARD" && installments.length > 1 && (
-                <div className="mt-3">
-                  <label
-                    htmlFor="installment"
-                    className="mb-1 block text-xs text-muted-foreground"
-                  >
-                    Taksit
-                  </label>
-                  <select
-                    id="installment"
-                    name="installment"
-                    value={form.installment}
-                    onChange={(event) => update("installment", Number(event.target.value))}
-                    className="w-full rounded-md border border-border bg-background px-2.5 py-2 text-sm outline-none focus:border-ring"
-                  >
-                    {installments.map((count) => (
-                      <option key={count} value={count}>
-                        {count === 1 ? "Tek çekim" : `${count} taksit`}
-                      </option>
-                    ))}
-                  </select>
-                  <span className="mt-1 block text-[11px] leading-relaxed text-muted-foreground">
-                    Taksitli tutar ve vade farkı, ödeme sayfasında banka tarafından
-                    hesaplanır.
-                  </span>
-                </div>
-              )}
 
               <button
                 type="submit"

@@ -8,7 +8,6 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { recordAudit } from "@/lib/audit";
 import { saveNkolaySettings } from "@/lib/nkolay/config";
-import { parseInstallments } from "@/lib/nkolay/constants";
 
 export type NkolaySettingsState = {
   error?: string;
@@ -32,7 +31,6 @@ const formSchema = z.object({
   agentCode: z.string().trim().max(100).optional().or(z.literal("")),
   merchantCustomerNo: z.string().trim().max(100).optional().or(z.literal("")),
   cardPaymentEnabled: z.boolean(),
-  installments: z.string().trim().max(200).optional().or(z.literal("")),
   clearSecrets: z.boolean(),
 });
 
@@ -52,7 +50,6 @@ export async function saveNkolaySettingsAction(
     agentCode: formData.get("agentCode") ?? "",
     merchantCustomerNo: formData.get("merchantCustomerNo") ?? "",
     cardPaymentEnabled: formData.get("cardPaymentEnabled") === "on",
-    installments: formData.get("installments") ?? "",
     clearSecrets: formData.get("clearSecrets") === "on",
   });
 
@@ -65,17 +62,8 @@ export async function saveNkolaySettingsAction(
     return { error: "Lütfen alanları kontrol edin.", fieldErrors };
   }
 
-  // Taksit listesi: 1..24 arası, tekilleştirilmiş, sıralı.
-  const installments = parseInstallments(parsed.data.installments);
-  if (installments.length === 0) {
-    return {
-      error: "Lütfen en az bir taksit sayısı girin.",
-      fieldErrors: { installments: "En az bir taksit sayısı gerekli." },
-    };
-  }
-
   try {
-    await saveNkolaySettings({ ...parsed.data, installments });
+    await saveNkolaySettings(parsed.data);
   } catch (error) {
     console.error("Nkolay settings save failed:", error);
     return { error: "Ayarlar kaydedilemedi. Lütfen tekrar deneyin." };

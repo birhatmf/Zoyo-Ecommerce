@@ -79,10 +79,6 @@ export const checkoutSchema = z.object({
   // "CARD" → Nkolay ortak ödeme sayfası, "TRANSFER" → havale/EFT akışı.
   paymentMethod: z.enum(["CARD", "TRANSFER"]).default("TRANSFER"),
 
-  // Seçilen taksit sayısı (1 = tek çekim). Banka yalnızca sayıyı alır;
-  // oran/vade farkı Nkolay panelinde tanımlıdır.
-  installment: z.number().int().min(1).max(24).default(1),
-
   acceptPreliminaryInfo: z.literal(true, {
     message: "Ön bilgilendirme formunu kabul etmelisiniz",
   }),

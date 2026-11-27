@@ -4,7 +4,6 @@ import { cache } from "react";
 
 import { prisma } from "@/lib/prisma";
 
-import { DEFAULT_INSTALLMENTS, formatInstallments, parseInstallments } from "./constants";
 import { decryptSecret, encryptSecret, isEncrypted } from "./secret";
 
 // NkolayPos (Paynkolay) yapılandırması.
@@ -22,8 +21,6 @@ export type NkolayConfig = {
   merchantCustomerNo: string;
   /** Kartla ödeme açık mı? Kapalıysa yalnızca havale/EFT sunulur. */
   cardPaymentEnabled: boolean;
-  /** Sunulacak taksit sayıları (1 = tek çekim). Oranlar banka panelinde. */
-  installments: number[];
 };
 
 export type NkolaySettingsView = {
@@ -39,8 +36,6 @@ export type NkolaySettingsView = {
   agentCode: string;
   merchantCustomerNo: string;
   cardPaymentEnabled: boolean;
-  installments: number[];
-  installmentsText: string;
   /** Ayarlar panelden mi geliyor, yoksa env'den mi? */
   source: "database" | "environment" | "none";
   /** Test/canlı ortam ayrımı için kullanıcıya gösterilir. */
@@ -57,7 +52,6 @@ export const NKOLAY_SETTING_KEYS = {
   agentCode: "nkolayAgentCode",
   merchantCustomerNo: "nkolayMerchantCustomerNo",
   cardPaymentEnabled: "nkolayCardPaymentEnabled",
-  installments: "nkolayInstallments",
 } as const;
 
 // Bilinen ortam adresleri. Token'lar ortama özeldir: test ortamı canlı
@@ -128,9 +122,6 @@ export const getNkolayConfig = cache(async (): Promise<NkolayConfig> => {
 
   // Varsayılan: kart ödemesi açık (ayar hiç yazılmamışsa mevcut davranış korunur).
   const cardPaymentEnabled = stored[NKOLAY_SETTING_KEYS.cardPaymentEnabled] !== "false";
-  const installments = parseInstallments(
-    stored[NKOLAY_SETTING_KEYS.installments] ?? formatInstallments(DEFAULT_INSTALLMENTS),
-  );
 
   return {
     baseUrl,
@@ -141,7 +132,6 @@ export const getNkolayConfig = cache(async (): Promise<NkolayConfig> => {
     agentCode,
     merchantCustomerNo,
     cardPaymentEnabled,
-    installments,
   };
 });
 
@@ -187,8 +177,6 @@ export async function getNkolaySettingsView(): Promise<NkolaySettingsView> {
     agentCode: config.agentCode,
     merchantCustomerNo: config.merchantCustomerNo,
     cardPaymentEnabled: config.cardPaymentEnabled,
-    installments: config.installments,
-    installmentsText: formatInstallments(config.installments),
     source: hasStoredConfig ? "database" : hasEnvConfig ? "environment" : "none",
     isTestEnvironment: /test/i.test(config.baseUrl),
   };
@@ -212,7 +200,6 @@ export async function saveNkolaySettings(input: {
   agentCode?: string;
   merchantCustomerNo?: string;
   cardPaymentEnabled?: boolean;
-  installments?: number[];
   clearSecrets?: boolean;
 }): Promise<void> {
   const upserts: { key: string; value: string }[] = [
@@ -225,14 +212,6 @@ export async function saveNkolaySettings(input: {
     {
       key: NKOLAY_SETTING_KEYS.cardPaymentEnabled,
       value: input.cardPaymentEnabled === false ? "false" : "true",
-    },
-    {
-      key: NKOLAY_SETTING_KEYS.installments,
-      value: formatInstallments(
-        input.installments && input.installments.length > 0
-          ? input.installments
-          : [1],
-      ),
     },
   ];
 

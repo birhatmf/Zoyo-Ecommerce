@@ -20,8 +20,6 @@ export type BuildFormInput = {
   successUrl: string;
   failUrl: string;
   customerKey?: string;
-  /** Seçilen taksit sayısı (1 = tek çekim). Oran banka panelinde tanımlıdır. */
-  installment?: number;
 };
 
 /**
@@ -36,7 +34,6 @@ export async function buildPaymentForm({
   successUrl,
   failUrl,
   customerKey = "",
-  installment,
 }: BuildFormInput): Promise<NkolayPaymentForm> {
   const config = await requireNkolayConfig();
   const rnd = formatTurkeyDate();
@@ -68,11 +65,8 @@ export async function buildPaymentForm({
 
   // customerKey yalnızca kart saklama kullanılıyorsa gönderilir.
   if (customerKey) fields.customerKey = customerKey;
-  // Taksit: banka bu sayıyı kullanır; tutar/oran Nkolay panelindeki tanıma
-  // göre ödeme sayfasında hesaplanır. Yalnızca izin verilen sayılar gönderilir.
-  if (installment && config.installments.includes(installment) && installment > 1) {
-    fields.instalments = String(installment);
-  }
+  // Taksit sayısı gönderilmez: taksit seçenekleri ve oranları Nkolay üye
+  // işyeri panelinde tanımlıdır, banka ödeme sayfasında gösterir.
   // Opsiyonel temsilci alanları: env'de tanımlıysa gönderilir.
   if (config.agentCode) fields.agentCode = config.agentCode;
   if (config.merchantCustomerNo) fields.MerchantCustomerNo = config.merchantCustomerNo;

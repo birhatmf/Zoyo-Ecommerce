@@ -194,38 +194,6 @@ export function NkolaySettingsForm({ view }: { view: NkolaySettingsView }) {
             </span>
           </label>
 
-          <div className="mt-4 border-t border-border pt-4">
-            <label
-              htmlFor="installments"
-              className="mb-1.5 block text-sm font-medium"
-            >
-              Sunulacak taksit sayıları
-            </label>
-            <input
-              id="installments"
-              name="installments"
-              defaultValue={view.installmentsText}
-              placeholder="1,3,6,9,12"
-              className={inputClass}
-            />
-            <span className="mt-1 block text-xs text-muted-foreground">
-              Virgülle ayırın (1 = tek çekim). Yalnızca burada yazan taksitler
-              müşteriye gösterilir.
-            </span>
-            <div className="mt-2 rounded-md bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground">
-              <strong>Taksit oranları / vade farkı:</strong> Bu oranlar kodda
-              tutulmaz. Nkolay üye işyeri panelinizde (Taksit / Komisyon
-              ayarları) tanımlanır. Ödeme sayfasında her taksitin tutarı banka
-              tarafından hesaplanır. Panelde tüm taksitlere aynı oran
-              tanımlıysa müşteri hepsini aynı görür; farklılaştırmak için oran
-              tanımlarını Nkolay panelinden güncelleyin.
-            </div>
-            {state.fieldErrors?.installments && (
-              <span className="mt-1 block text-xs text-destructive">
-                {state.fieldErrors.installments}
-              </span>
-            )}
-          </div>
         </div>
 
         <label className="flex cursor-pointer items-start gap-2.5 rounded-md border border-destructive/20 bg-destructive/5 p-3 text-sm">

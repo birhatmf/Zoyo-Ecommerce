@@ -124,7 +124,6 @@ export async function POST(request: NextRequest) {
       cardHolderIp,
       successUrl: callbackUrl,
       failUrl: callbackUrl,
-      installment: parsed.data.installment,
     });
 
     // requestRnd iz kaydı için saklanır (callback'teki RND farklıdır).

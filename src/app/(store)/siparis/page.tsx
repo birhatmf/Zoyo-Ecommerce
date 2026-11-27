@@ -30,7 +30,6 @@ export default async function CheckoutPage() {
           orderNotes={orderNotes}
           texts={texts}
           cardPaymentEnabled={cardPaymentEnabled}
-          installments={nkolay.installments}
         />
       </div>
     </div>
