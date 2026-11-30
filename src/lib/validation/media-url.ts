@@ -8,6 +8,19 @@ const ALLOWED_IMAGE_HOSTS = (process.env.ADMIN_IMAGE_REMOTE_HOSTS ?? "")
   .map((host) => host.trim().toLowerCase())
   .filter((host) => host.length > 0 && host !== "*" && host !== "**");
 
+/**
+ * Göreli yol doğrulaması. Tek başına `startsWith("/")` yeterli değildir:
+ * `//evil.com/x.jpg` gibi protokol-göreli URL'ler tarayıcıda harici host'a
+ * gider; `/\evil.com` da benzer şekilde yorumlanabilir.
+ */
+export function isSafeRelativePath(value: string): boolean {
+  return (
+    value.startsWith("/") &&
+    !value.startsWith("//") &&
+    !value.startsWith("/\\")
+  );
+}
+
 export const mediaRefSchema = z
   .string()
   .trim()
@@ -15,7 +28,7 @@ export const mediaRefSchema = z
   .max(2000)
   .refine(
     (value) => {
-      if (value.startsWith("/")) return true;
+      if (isSafeRelativePath(value)) return true;
       try {
         const url = new URL(value);
         if (url.protocol !== "https:" && url.protocol !== "http:") return false;
@@ -42,7 +55,7 @@ export const safeUrlSchema = z
   .refine(
     (value) => {
       if (value === "") return true;
-      if (value.startsWith("/")) return true;
+      if (isSafeRelativePath(value)) return true;
       if (value.startsWith("#")) return true;
       try {
         const url = new URL(value);

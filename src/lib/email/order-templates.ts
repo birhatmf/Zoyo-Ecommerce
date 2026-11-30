@@ -59,6 +59,14 @@ function siteUrl(): string {
   );
 }
 
+/**
+ * Sipariş özeti bağlantısı. Durum sayfası sipariş numarasının yanı sıra
+ * tahmin edilemez `accessToken` ile yetkilendirilir.
+ */
+function orderSummaryPath(order: OrderWithItems): string {
+  return `/siparis/basarili?order=${encodeURIComponent(order.orderNumber)}&token=${encodeURIComponent(order.accessToken)}`;
+}
+
 function addressLine(order: OrderWithItems): string {
   const postal = order.postalCode ? ` ${order.postalCode}` : "";
   return `${order.address}, ${order.district}/${order.city}${postal}`;
@@ -236,7 +244,7 @@ export function buildOrderEmail({
 
   bodyParts.push(
     renderParagraph(
-      `<a href="${escapeHtml(`${siteUrl()}/siparis/basarili?order=${encodeURIComponent(order.orderNumber)}`)}" style="color:#1c1917;text-decoration:underline;">Sipariş özetini görüntüle</a>`,
+      `<a href="${escapeHtml(`${siteUrl()}${orderSummaryPath(order)}`)}" style="color:#1c1917;text-decoration:underline;">Sipariş özetini görüntüle</a>`,
     ),
   );
 
@@ -283,7 +291,7 @@ export function buildOrderEmail({
     "",
     summaryText(order),
     "",
-    `Sipariş özeti: ${siteUrl()}/siparis/basarili?order=${encodeURIComponent(order.orderNumber)}`,
+    `Sipariş özeti: ${siteUrl()}${orderSummaryPath(order)}`,
     "",
     `${siteName}${settings.address ? ` · ${settings.address}` : ""}${settings.phone ? ` · Tel: ${settings.phone}` : ""}${settings.email ? ` · ${settings.email}` : ""}`,
     "Bu e-posta siparişinizle ilgili işlemsel bir bilgilendirmedir.",

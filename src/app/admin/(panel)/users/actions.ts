@@ -248,7 +248,11 @@ export async function resetAdminUserPasswordAction(
 
   await prisma.adminUser.update({
     where: { id: parsed.data.id },
-    data: { passwordHash: await hash(parsed.data.password, 12) },
+    data: {
+      passwordHash: await hash(parsed.data.password, 12),
+      // Şifre sıfırlandığında hedef hesabın mevcut oturumları geçersizleşir.
+      sessionVersion: { increment: 1 },
+    },
   });
   await recordAudit({
     actor,

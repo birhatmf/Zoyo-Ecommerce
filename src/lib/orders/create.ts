@@ -1,5 +1,7 @@
 import "server-only";
 
+import { randomBytes } from "node:crypto";
+
 import { Prisma } from "@/generated/prisma/client";
 
 import { getActiveLegalSnapshot } from "@/lib/legal";
@@ -26,8 +28,14 @@ export type CreateOrderContext = {
 export type CreatedOrder = {
   id: string;
   orderNumber: string;
+  accessToken: string;
   total: Prisma.Decimal;
 };
+
+/** Sipariş durumu sayfaları için 128 bit tahmin edilemez erişim anahtarı. */
+export function generateOrderAccessToken(): string {
+  return randomBytes(16).toString("hex");
+}
 
 export type CreateOrderResult =
   | { ok: true; order: CreatedOrder }
@@ -96,6 +104,7 @@ export async function createOrderFromCart(
     const created = await tx.order.create({
       data: {
         orderNumber,
+        accessToken: generateOrderAccessToken(),
         customerFirstName: input.customerFirstName,
         customerLastName: input.customerLastName,
         phone: input.phone.raw,
@@ -145,7 +154,7 @@ export async function createOrderFromCart(
           }),
         },
       },
-      select: { id: true, orderNumber: true, total: true },
+      select: { id: true, orderNumber: true, accessToken: true, total: true },
     });
 
     return { ok: true as const, order: created };

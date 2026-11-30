@@ -16,16 +16,18 @@ export const metadata: Metadata = {
 };
 
 type SuccessPageProps = {
-  searchParams: Promise<{ order?: string; payment?: string }>;
+  searchParams: Promise<{ order?: string; token?: string; payment?: string }>;
 };
 
 export default async function OrderSuccessPage({ searchParams }: SuccessPageProps) {
-  const { order: orderNumber, payment } = await searchParams;
-  if (!orderNumber) notFound();
+  const { order: orderNumber, token, payment } = await searchParams;
+  // Sipariş numarası sıralı/tahmin edilebilir olduğundan tek başına yeterli
+  // değildir: her siparişin kendine ait tahmin edilemez accessToken'ı gerekir.
+  if (!orderNumber || !token) notFound();
 
   const [order, bankAccounts, settings, texts] = await Promise.all([
     prisma.order.findFirst({
-      where: { orderNumber },
+      where: { orderNumber, accessToken: token },
       select: {
         orderNumber: true,
         total: true,

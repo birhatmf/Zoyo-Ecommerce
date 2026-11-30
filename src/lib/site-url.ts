@@ -34,29 +34,29 @@ export function getConfiguredSiteOrigin(): string | null {
 
 /**
  * Yönlendirme için güvenli kök adres.
- * Sıra: NEXT_PUBLIC_SITE_URL → proxy başlıkları → (yalnızca dev) istek origin'i.
- * Üretimde localhost'a asla yönlendirme yapılmaz.
+ * Sıra: yapılandırılmış public adres → isteğin kendi origin'i.
+ *
+ * `X-Forwarded-Host` / `X-Forwarded-Proto` başlıklarına BİLEREK güvenilmez:
+ * bunlar istemci tarafından gönderilebilir ve ödeme dönüşünün saldırgan
+ * alan adına yönlendirilmesine (açık yönlendirme / kimlik avı) yol açabilir.
+ * Üretimde `NEXT_PUBLIC_SITE_URL` mutlaka tanımlanmalıdır.
  */
 export function resolvePublicBaseUrl(request: NextRequest): string {
   const configured = getConfiguredSiteOrigin();
   if (configured) return configured;
 
-  const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
-  const host = forwardedHost || request.headers.get("host")?.trim() || "";
-  const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
-  const proto = forwardedProto || request.nextUrl.protocol.replace(":", "");
-
-  if (host && !isLoopbackHost(host)) {
-    return `${proto}://${host}`;
+  const url = request.nextUrl;
+  if (url.hostname && !isLoopbackHost(url.hostname)) {
+    return `${url.protocol}//${url.host}`;
   }
 
   if (process.env.NODE_ENV === "production") {
     // Yapılandırma eksik: kullanıcıyı iç adrese göndermektense açıkça logla.
     console.error(
       "[site-url] NEXT_PUBLIC_SITE_URL tanımlı değil; yönlendirme için istek origin'i kullanılıyor:",
-      request.nextUrl.origin,
+      url.origin,
     );
   }
 
-  return request.nextUrl.origin;
+  return url.origin;
 }

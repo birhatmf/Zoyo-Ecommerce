@@ -10,7 +10,7 @@ import {
 import { ConfirmDeleteButton } from "@/components/admin/confirm-delete-button";
 import { FooterInlineEditor } from "@/components/admin/footer-inline-editor";
 import { prisma } from "@/lib/prisma";
-import { getSiteSettings } from "@/lib/settings";
+import { getSiteSettings, pickSettings } from "@/lib/settings";
 import { getStorefrontText } from "@/lib/storefront-text";
 
 export const metadata: Metadata = { title: "Footer Yönetimi" };
@@ -48,7 +48,19 @@ export default async function AdminFooterContentPage() {
       <div className="mt-6">
         <FooterInlineEditor
           groups={groups}
-          settings={settings}
+          // Yalnızca editörün kullandığı anahtarlar istemciye gönderilir.
+          settings={pickSettings(settings, [
+            "siteDescription",
+            "instagram",
+            "facebook",
+            "youtube",
+            "address",
+            "phone",
+            "whatsapp",
+            "email",
+            "workingHours",
+            "footerCopyright",
+          ])}
           contactHeading={contactHeading}
           siteShortName={settings.siteShortName || siteName}
         />

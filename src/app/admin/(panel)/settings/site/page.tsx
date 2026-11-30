@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { SiteManagementForm } from "@/components/admin/site-management-form";
-import { getSiteSettings } from "@/lib/settings";
+import { getSiteSettings, pickSettings } from "@/lib/settings";
 
 export const metadata: Metadata = { title: "Site Yönetimi" };
 
@@ -31,7 +31,13 @@ export default async function AdminSiteManagementPage() {
         Şu an: {settings.maintenanceMode === "true" ? "Bakım modu AÇIK" : "Site yayında"}
       </p>
       <div className="mt-6">
-        <SiteManagementForm defaults={settings} />
+        <SiteManagementForm
+          defaults={pickSettings(settings, [
+            "maintenanceMode",
+            "maintenanceMessage",
+            "footerLogoHeight",
+          ])}
+        />
       </div>
     </div>
   );

@@ -81,6 +81,12 @@ model AdminUser {
   totpSecret     String?
   totpEnabled    Boolean   @default(false)
   totpVerifiedAt DateTime?
+  // En son kabul edilen TOTP zaman adımı (RFC 6238 §5.2): aynı kodun tekrar
+  // kullanılmasını engeller.
+  totpLastUsedStep Int?
+
+  // Şifre değişikliği/iptalinde artırılır; eski oturum jetonları geçersiz olur.
+  sessionVersion Int      @default(0)
 
   // Son başarısız giriş sayacı — aktif oturum engelleme için
   failedLoginCount Int @default(0)
@@ -179,6 +185,11 @@ model ProductImage {
 model Order {
   id               String      @id @default(uuid()) @db.Uuid
   orderNumber      String      @unique
+
+  // Herkese açık sipariş durumu sayfaları (/siparis/basarili, /siparis/basarisiz)
+  // ve tekrar ödeme ucu için tahmin edilemez erişim anahtarı. Sıralı sipariş
+  // numarası tek başına yetkilendirme amacıyla KULLANILMAZ.
+  accessToken      String      @unique
   customerFirstName String
   customerLastName String
   phone            String
@@ -256,7 +267,9 @@ model Payment {
   // Her ödeme denemesi için benzersiz referans. Başarısız denemede tekrar
   // ödeme yeni bir Payment satırı açar; sipariş aynı kalır.
   clientRefCode   String        @unique
-  referenceCode   String?
+  // Bankanın işlem referansı. Bir callback yalnızca TEK ödeme kaydını
+  // onaylayabilir: aynı referansın ikinci kez kullanılması engellenir.
+  referenceCode   String?       @unique
   authCode        String?
   transactionId   String?
   installment     Int?

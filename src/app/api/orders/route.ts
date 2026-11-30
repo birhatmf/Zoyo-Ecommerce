@@ -70,5 +70,11 @@ export async function POST(request: NextRequest) {
   after(() => notifyOrderCreated(orderId));
   after(() => notifyNewOrderTelegram(orderId));
 
-  return NextResponse.json({ orderNumber: result.order.orderNumber }, { status: 201 });
+  return NextResponse.json(
+    {
+      orderNumber: result.order.orderNumber,
+      accessToken: result.order.accessToken,
+    },
+    { status: 201 },
+  );
 }

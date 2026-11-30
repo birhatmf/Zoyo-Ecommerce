@@ -27,6 +27,25 @@ function redirectTo(request: NextRequest, path: string): NextResponse {
   return NextResponse.redirect(new URL(path, resolvePublicBaseUrl(request)), 303);
 }
 
+type OrderRef = { orderNumber: string; accessToken: string };
+
+/**
+ * Sipariş sonuç sayfası adresi. Sayfalar sıralı sipariş numarası yerine
+ * tahmin edilemez `accessToken` ile yetkilendirilir.
+ */
+function orderResultPath(
+  order: OrderRef,
+  success: boolean,
+  paymentSuccess = false,
+): string {
+  const params = new URLSearchParams({
+    order: order.orderNumber,
+    token: order.accessToken,
+  });
+  if (paymentSuccess) params.set("payment", "success");
+  return `${success ? "/siparis/basarili" : "/siparis/basarisiz"}?${params.toString()}`;
+}
+
 /**
  * Nkolay alan adlarını büyük/küçük harf duyarsız okur.
  *
@@ -81,7 +100,11 @@ export async function POST(request: NextRequest) {
     where: clientRefCode
       ? { clientRefCode }
       : { clientRefCode: orderNumberHint },
-    include: { order: { select: { orderNumber: true, total: true, status: true } } },
+    include: {
+      order: {
+        select: { orderNumber: true, accessToken: true, total: true, status: true },
+      },
+    },
   });
 
   if (!payment) {
@@ -90,16 +113,6 @@ export async function POST(request: NextRequest) {
       orderNumberHint,
     });
     return redirectTo(request, "/siparis/basarisiz?reason=unknown_payment");
-  }
-
-  // Tekrar gönderilen callback: hash'i yeniden doğrulamaya gerek yok, mevcut
-  // sonucu döndür (idempotency).
-  if (payment.status !== "PENDING") {
-    const path =
-      payment.status === "PAID"
-        ? `/siparis/basarili?order=${encodeURIComponent(payment.order.orderNumber)}&payment=success`
-        : `/siparis/basarisiz?order=${encodeURIComponent(payment.order.orderNumber)}`;
-    return redirectTo(request, path);
   }
 
   // 1) İmza doğrulaması — başarısızsa siparişe DOKUNMA.
@@ -139,32 +152,18 @@ export async function POST(request: NextRequest) {
       clientRefCode: payment.clientRefCode,
     });
 
-    // Sipariş PENDING kalır; yalnızca bu deneme başarısız işaretlenir.
-    // Banka hash göndermediyse (boş) bu bir imza saldırısı değil, kimlik/ortam
-    // hatasıdır — kullanıcıya anlamlı mesaj gösterebilmek için ayırt edilir.
-    const receivedHash = readField("hashDataV2", "hashDatav2", "HASHDATAV2");
-    const apiErrorCode = readField("ErrorCode");
-    const apiErrorMessage = readField("ErrorMessage", "RESPONSE_DATA");
-    const failReason =
-      receivedHash === "" && apiErrorCode !== ""
-        ? `Banka ödeme sayfasını açmadı (${apiErrorCode})${
-            apiErrorMessage ? `: ${apiErrorMessage}` : ""
-          }`
-        : "hash_mismatch";
+    // İmza geçersizken ödeme kaydı DEĞİŞTİRİLMEZ: aksi halde `clientRefCode`'yu
+    // bilen biri sahte bir istekle gerçek ödemeyi FAILED'a çekip bankanın
+    // başarılı callback'inin işlenmesini engelleyebilirdi.
+    return redirectTo(request, orderResultPath(payment.order, false));
+  }
 
-    await prisma.payment.updateMany({
-      where: { id: payment.id, status: "PENDING" },
-      data: {
-        status: "FAILED",
-        failReason: failReason.slice(0, 500),
-        callbackRaw: payload as Prisma.InputJsonValue,
-      },
-    });
-
-    return redirectTo(
-      request,
-      `/siparis/basarisiz?order=${encodeURIComponent(payment.order.orderNumber)}`,
-    );
+  // Tekrar gönderilen callback (idempotency): imza doğrulandıktan SONRA,
+  // mevcut sonuç döndürülür. İmza kontrolü atlanmaz.
+  if (payment.status !== "PENDING") {
+    return payment.status === "PAID"
+      ? redirectTo(request, orderResultPath(payment.order, true, true))
+      : redirectTo(request, orderResultPath(payment.order, false));
   }
 
   // 2) Sonuç kontrolü: RESPONSE_CODE=2 ve geçerli AUTH_CODE.
@@ -180,7 +179,6 @@ export async function POST(request: NextRequest) {
         status: "FAILED",
         failReason:
           readField("RESPONSE_DATA", "ErrorMessage").slice(0, 500) || "payment_declined",
-        referenceCode: readField("REFERENCE_CODE", "ReferenceCode") || null,
         callbackRaw: payload as Prisma.InputJsonValue,
       },
     });
@@ -190,10 +188,7 @@ export async function POST(request: NextRequest) {
       clientRefCode: payment.clientRefCode,
     });
 
-    return redirectTo(
-      request,
-      `/siparis/basarisiz?order=${encodeURIComponent(payment.order.orderNumber)}`,
-    );
+    return redirectTo(request, orderResultPath(payment.order, false));
   }
 
   // 3) Tutar doğrulaması: çekilen tutar sipariş tutarından az olamaz.
@@ -216,35 +211,67 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    return redirectTo(
-      request,
-      `/siparis/basarisiz?order=${encodeURIComponent(payment.order.orderNumber)}`,
-    );
+    return redirectTo(request, orderResultPath(payment.order, false));
   }
 
-  // 4) Idempotent geçiş: yalnızca PENDING → PAID.
+  // 4) Banka işlem referansı tek kullanımlıktır. İmza `clientRefCode`'yu
+  // kapsamadığı için, ele geçirilmiş bir başarılı callback'in başka bir
+  // siparişe (daha düşük tutarlı) tekrar uygulanmasını burada engelleriz.
+  const bankReferenceCode = readField("REFERENCE_CODE", "ReferenceCode").trim();
+  if (bankReferenceCode) {
+    const reused = await prisma.payment.findFirst({
+      where: { referenceCode: bankReferenceCode, id: { not: payment.id } },
+      select: { id: true },
+    });
+    if (reused) {
+      console.error("Nkolay callback: banka referansı başka bir ödemede kullanılmış.", {
+        ...safeLog,
+        clientRefCode: payment.clientRefCode,
+      });
+
+      // Kayıt DEĞİŞTİRİLMEZ. Referansı bilen biri, geçerli imzalı eski bir
+      // callback'i başka bir siparişe yönlendirip o siparişin ödemesini
+      // kalıcı olarak FAILED'a düşürebileceği için sadece reddediyoruz.
+      return redirectTo(request, orderResultPath(payment.order, false));
+    }
+  }
+
+  // 5) Idempotent geçiş: yalnızca PENDING → PAID.
   const paidAt = new Date();
   const installment = Number(readField("INSTALLMENT") || "");
 
-  const paymentUpdate = await prisma.payment.updateMany({
-    where: { id: payment.id, status: "PENDING" },
-    data: {
-      status: "PAID",
-      referenceCode: readField("REFERENCE_CODE", "ReferenceCode") || null,
-      authCode: readField("AUTH_CODE") || null,
-      transactionId: readField("TRANSACTION_ID") || null,
-      installment: Number.isFinite(installment) && installment > 0 ? installment : null,
-      paidAt,
-      callbackRaw: payload as Prisma.InputJsonValue,
-    },
-  });
+  let paymentUpdate: { count: number };
+  try {
+    paymentUpdate = await prisma.payment.updateMany({
+      where: { id: payment.id, status: "PENDING" },
+      data: {
+        status: "PAID",
+        referenceCode: bankReferenceCode || null,
+        authCode: readField("AUTH_CODE") || null,
+        transactionId: readField("TRANSACTION_ID") || null,
+        installment: Number.isFinite(installment) && installment > 0 ? installment : null,
+        paidAt,
+        callbackRaw: payload as Prisma.InputJsonValue,
+      },
+    });
+  } catch (error) {
+    // Eşzamanlı iki callback: referans tekil indeksine takıldıysa ödeme
+    // onaylanmaz. (P2002 = unique constraint violation)
+    const code =
+      typeof error === "object" && error !== null && "code" in error
+        ? (error as { code?: unknown }).code
+        : undefined;
+    console.error("Nkolay callback: ödeme PAID olarak yazılamadı.", {
+      ...safeLog,
+      clientRefCode: payment.clientRefCode,
+      code,
+    });
+    return redirectTo(request, orderResultPath(payment.order, false));
+  }
 
   // Başka bir istek aynı ödemeyi zaten işlediyse çift bildirim gönderme.
   if (paymentUpdate.count === 0) {
-    return redirectTo(
-      request,
-      `/siparis/basarili?order=${encodeURIComponent(payment.order.orderNumber)}&payment=success`,
-    );
+    return redirectTo(request, orderResultPath(payment.order, true, true));
   }
 
   const orderUpdate = await prisma.order.updateMany({
@@ -263,8 +290,5 @@ export async function POST(request: NextRequest) {
     clientRefCode: payment.clientRefCode,
   });
 
-  return redirectTo(
-    request,
-    `/siparis/basarili?order=${encodeURIComponent(payment.order.orderNumber)}&payment=success`,
-  );
+  return redirectTo(request, orderResultPath(payment.order, true, true));
 }

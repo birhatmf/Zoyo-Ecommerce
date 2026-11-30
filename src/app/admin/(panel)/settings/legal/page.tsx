@@ -6,7 +6,7 @@ import { SettingsForm } from "@/components/admin/settings-form";
 import type { SettingsField } from "@/components/admin/settings-form";
 import { NkolaySettingsForm } from "@/components/admin/nkolay-settings-form";
 import { getNkolaySettingsView } from "@/lib/nkolay/config";
-import { getSiteSettings } from "@/lib/settings";
+import { getSiteSettings, pickSettings } from "@/lib/settings";
 
 export const metadata: Metadata = { title: "Künye & Yasal" };
 
@@ -75,7 +75,7 @@ export default async function AdminLegalSettingsPage() {
       <div className="mt-6">
         <SettingsForm
           fields={fields}
-          defaults={settings}
+          defaults={pickSettings(settings, fields.map((field) => field.name))}
           uploadAction={uploadSettingImageAction}
         />
       </div>

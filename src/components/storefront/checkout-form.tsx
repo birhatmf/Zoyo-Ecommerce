@@ -92,6 +92,7 @@ const legalLinks: LegalLink[] = [
 
 type PaymentFormResponse = {
   orderNumber: string;
+  accessToken?: string;
   paymentUrl: string;
   fields: Record<string, string>;
 };
@@ -259,7 +260,9 @@ export function CheckoutForm({
       }
 
       clearCart();
-      router.push(`/siparis/basarili?order=${encodeURIComponent(data.orderNumber)}`);
+      router.push(
+        `/siparis/basarili?order=${encodeURIComponent(data.orderNumber)}&token=${encodeURIComponent(data.accessToken ?? "")}`,
+      );
     } catch {
       setFormError("Sipariş oluşturulamadı. Lütfen tekrar deneyin.");
     } finally {

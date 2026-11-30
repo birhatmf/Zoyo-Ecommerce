@@ -4,7 +4,7 @@ import Link from "next/link";
 import { uploadSettingImageAction } from "@/app/admin/(panel)/settings/actions";
 import { SettingsForm } from "@/components/admin/settings-form";
 import type { SettingsField } from "@/components/admin/settings-form";
-import { getSiteSettings } from "@/lib/settings";
+import { getSiteSettings, pickSettings } from "@/lib/settings";
 
 export const metadata: Metadata = { title: "Firma & Marka" };
 
@@ -39,7 +39,7 @@ export default async function AdminCompanySettingsPage() {
       <div className="mt-6">
         <SettingsForm
           fields={fields}
-          defaults={settings}
+          defaults={pickSettings(settings, fields.map((field) => field.name))}
           uploadAction={uploadSettingImageAction}
         />
       </div>

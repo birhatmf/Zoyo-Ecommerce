@@ -6,10 +6,28 @@ import { compare, hash } from "bcryptjs";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { requireAdmin } from "@/lib/auth";
+import { createSession, requireAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { validatePasswordPolicy } from "@/lib/security/password";
-import { generateTotpSecret, verifyTotp } from "@/lib/security/totp";
+import { generateTotpSecret, verifyTotpStep } from "@/lib/security/totp";
+
+/**
+ * Doğrulanan TOTP kodunun zaman adımını tek kullanımlık olarak tüketir.
+ * Eşzamanlı/tekrar isteklerde yalnızca biri başarılı olur.
+ */
+async function consumeTotpStep(
+  adminId: string,
+  step: number,
+): Promise<boolean> {
+  const consumed = await prisma.adminUser.updateMany({
+    where: {
+      id: adminId,
+      OR: [{ totpLastUsedStep: null }, { totpLastUsedStep: { lt: step } }],
+    },
+    data: { totpLastUsedStep: step },
+  });
+  return consumed.count > 0;
+}
 
 export type SecurityActionState = {
   error?: string;
@@ -73,23 +91,47 @@ export async function changePasswordAction(
     return { error: "Mevcut şifre hatalı" };
   }
 
-  await prisma.adminUser.update({
+  // Oturum sürümünü artırarak bu hesaba ait TÜM eski jetonları (çalınmış
+  // oturumlar dahil) geçersiz kılarız; ardından geçerli oturum için yeni
+  // sürümle yeniden jeton üretilir ki kullanıcı dışarı atılmasın.
+  const updated = await prisma.adminUser.update({
     where: { id: admin.id },
-    data: { passwordHash: await hash(parsed.data.newPassword, 12) },
+    data: {
+      passwordHash: await hash(parsed.data.newPassword, 12),
+      sessionVersion: { increment: 1 },
+    },
+    select: { sessionVersion: true },
   });
+  await createSession(admin.id, updated.sessionVersion);
   return { success: "Şifre güncellendi" };
 }
 
 // --- 2FA (TOTP) ---
 
-// Adım 1: secret üret, henüz etkinleştirme
+// Adım 1: secret üret, henüz etkinleştirme.
+// 2FA zaten etkinse yeniden kayıt KABUL EDİLMEZ: aksi halde ele geçirilmiş bir
+// oturum, mevcut TOTP'yi doğrulamadan yeni secret yazarak 2FA'yı devralabilirdi.
+// Yeniden kayıt için önce (şifre + kod isteyen) devre dışı bırakma yapılmalı.
 export async function startTotpEnrollmentAction(): Promise<SecurityActionState> {
   const admin = await requireAdmin();
+
+  const current = await prisma.adminUser.findUnique({
+    where: { id: admin.id },
+    select: { totpEnabled: true },
+  });
+  if (current?.totpEnabled) {
+    return {
+      error:
+        "2FA zaten etkin. Yeniden kurulum için önce 2FA'yı devre dışı bırakın.",
+    };
+  }
+
   const secret = generateTotpSecret();
 
   await prisma.adminUser.update({
     where: { id: admin.id },
-    data: { totpSecret: secret, totpEnabled: false },
+    // Yeni secret ile zaman adımı sayacı sıfırlanır.
+    data: { totpSecret: secret, totpEnabled: false, totpLastUsedStep: null },
   });
 
   const otpAuthUrl = `otpauth://totp/${encodeURIComponent(`Pink Home:${admin.email ?? admin.username}`)}?secret=${secret}&issuer=${encodeURIComponent("Pink Home")}&algorithm=SHA1&digits=6&period=30`;
@@ -119,8 +161,13 @@ export async function confirmTotpEnrollmentAction(
   if (!current?.totpSecret) {
     return { error: "Önce 2FA kurulumunu başlatın" };
   }
-  if (!verifyTotp(code.data, current.totpSecret)) {
+  const step = verifyTotpStep(code.data, current.totpSecret);
+  if (step === null) {
     return { error: "Kod doğrulanamadı. Tekrar deneyin." };
+  }
+  // Kurulumda kullanılan kod, girişte tekrar kullanılabilmesin diye tüketilir.
+  if (!(await consumeTotpStep(admin.id, step))) {
+    return { error: "Bu kod daha önce kullanıldı. Yeni kod bekleyin." };
   }
 
   await prisma.adminUser.update({
@@ -145,12 +192,20 @@ export async function disableTotpAction(formData: FormData): Promise<void> {
   if (!current) return;
 
   const passwordOk = await compare(password, current.passwordHash);
-  const totpOk = current.totpSecret ? verifyTotp(code, current.totpSecret) : false;
-  if (!passwordOk || !totpOk) return;
+  const step = current.totpSecret ? verifyTotpStep(code, current.totpSecret) : null;
+  if (!passwordOk || step === null) return;
+
+  // Kullanılan kod tekrar girişte kullanılamaz.
+  if (!(await consumeTotpStep(admin.id, step))) return;
 
   await prisma.adminUser.update({
     where: { id: admin.id },
-    data: { totpSecret: null, totpEnabled: false, totpVerifiedAt: null },
+    data: {
+      totpSecret: null,
+      totpEnabled: false,
+      totpVerifiedAt: null,
+      totpLastUsedStep: null,
+    },
   });
   revalidatePath("/admin/settings/security");
 }

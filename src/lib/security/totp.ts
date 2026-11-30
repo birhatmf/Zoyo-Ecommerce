@@ -77,13 +77,18 @@ export function buildOtpAuthUrl(opts: {
   return `otpauth://totp/${label}?secret=${opts.secret}&issuer=${issuerParam}&algorithm=SHA1&digits=${DIGITS}&period=${PERIOD}`;
 }
 
-export function verifyTotp(token: string, secret: string): boolean {
-  if (!/^\d{6}$/.test(token)) return false;
+/**
+ * Kodu doğrular ve eşleşen zaman adımını (counter) döndürür.
+ * Çağıran taraf bu adımı kaydederek aynı kodun tekrar kullanılmasını
+ * engellemelidir (RFC 6238 §5.2). Başarısızsa null.
+ */
+export function verifyTotpStep(token: string, secret: string): number | null {
+  if (!/^\d{6}$/.test(token)) return null;
   let decoded: Buffer;
   try {
     decoded = base32Decode(secret);
   } catch {
-    return false;
+    return null;
   }
   const now = Math.floor(Date.now() / 1000);
   const counter = Math.floor(now / PERIOD);
@@ -94,10 +99,14 @@ export function verifyTotp(token: string, secret: string): boolean {
       expected.length === token.length &&
       timingSafeEqualHex(expected, token)
     ) {
-      return true;
+      return counter + i;
     }
   }
-  return false;
+  return null;
+}
+
+export function verifyTotp(token: string, secret: string): boolean {
+  return verifyTotpStep(token, secret) !== null;
 }
 
 function timingSafeEqualHex(a: string, b: string): boolean {

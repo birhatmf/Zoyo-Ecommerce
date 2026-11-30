@@ -17,9 +17,12 @@ function getSecretKey(): Uint8Array {
   return new TextEncoder().encode(secret);
 }
 
-export async function createSession(adminId: string): Promise<void> {
+export async function createSession(
+  adminId: string,
+  sessionVersion = 0,
+): Promise<void> {
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000);
-  const token = await new SignJWT({ sub: adminId })
+  const token = await new SignJWT({ sub: adminId, ver: sessionVersion })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime(expiresAt)
@@ -40,29 +43,50 @@ export async function destroySession(): Promise<void> {
   cookieStore.delete(COOKIE_NAME);
 }
 
-export async function getSessionAdminId(): Promise<string | null> {
+type SessionPayload = { adminId: string; version: number };
+
+async function getSession(): Promise<SessionPayload | null> {
   const cookieStore = await cookies();
   const token = cookieStore.get(COOKIE_NAME)?.value;
   if (!token) return null;
   try {
     const { payload } = await jwtVerify(token, getSecretKey());
-    return typeof payload.sub === "string" ? payload.sub : null;
+    if (typeof payload.sub !== "string") return null;
+    // Eski jetonlarda `ver` yoktur; varsayılan 0 ile uyumlu kalır.
+    const version = typeof payload.ver === "number" ? payload.ver : 0;
+    return { adminId: payload.sub, version };
   } catch {
     return null;
   }
 }
 
-// Server-side authorization: hem oturum geçerli hem admin hesabı aktif olmalı.
-export async function requireAdmin() {
-  const adminId = await getSessionAdminId();
-  if (!adminId) redirect("/admin/login");
+export async function getSessionAdminId(): Promise<string | null> {
+  return (await getSession())?.adminId ?? null;
+}
 
-  const admin = await prisma.adminUser.findFirst({
-    where: { id: adminId, active: true },
+/**
+ * İmzası geçerli oturum + aktif hesap + jetonun üretildiği oturum sürümü
+ * hesaptaki `sessionVersion` ile aynı olmalı. Şifre değişikliğinde sürüm
+ * artırıldığı için eski (çalınmış) jetonlar geçersizleşir.
+ */
+export async function getVerifiedAdmin() {
+  const session = await getSession();
+  if (!session) return null;
+
+  return prisma.adminUser.findFirst({
+    where: {
+      id: session.adminId,
+      active: true,
+      sessionVersion: session.version,
+    },
     select: { id: true, name: true, username: true, email: true, role: true },
   });
-  if (!admin) redirect("/admin/login");
+}
 
+// Server-side authorization: hem oturum geçerli hem admin hesabı aktif olmalı.
+export async function requireAdmin() {
+  const admin = await getVerifiedAdmin();
+  if (!admin) redirect("/admin/login");
   return admin;
 }
 
@@ -93,13 +117,7 @@ export async function requireRole(
 export async function requireRoleForApi(
   minimum: "ADMIN" | "EDITOR",
 ): Promise<AdminSession | null> {
-  const adminId = await getSessionAdminId();
-  if (!adminId) return null;
-
-  const admin = await prisma.adminUser.findFirst({
-    where: { id: adminId, active: true },
-    select: { id: true, name: true, username: true, email: true, role: true },
-  });
+  const admin = await getVerifiedAdmin();
   if (!admin) return null;
   if (ROLE_LEVEL[admin.role] < ROLE_LEVEL[minimum]) return null;
 

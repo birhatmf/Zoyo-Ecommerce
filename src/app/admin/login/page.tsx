@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { LoginForm } from "@/components/admin/login-form";
-import { getSessionAdminId } from "@/lib/auth";
+import { getVerifiedAdmin } from "@/lib/auth";
 import { getSiteSettings } from "@/lib/settings";
 
 export const metadata: Metadata = {
@@ -11,7 +11,9 @@ export const metadata: Metadata = {
 };
 
 export default async function AdminLoginPage() {
-  if (await getSessionAdminId()) redirect("/admin");
+  // Geçersiz/eski sürümlü jeton varsa /admin'e geri yönlendirme döngüsü
+  // oluşmaması için yalnızca doğrulanmış oturum kabul edilir.
+  if (await getVerifiedAdmin()) redirect("/admin");
 
   const settings = await getSiteSettings();
 

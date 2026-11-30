@@ -12,28 +12,30 @@ export const metadata: Metadata = {
 };
 
 type FailPageProps = {
-  searchParams: Promise<{ order?: string; reason?: string }>;
+  searchParams: Promise<{ order?: string; token?: string; reason?: string }>;
 };
 
 export default async function PaymentFailPage({ searchParams }: FailPageProps) {
-  const { order: orderNumber } = await searchParams;
+  const { order: orderNumber, token } = await searchParams;
 
   // Sipariş bilgisi yoksa (geçersiz callback) yalnızca genel mesaj gösterilir.
-  const order = orderNumber
-    ? await prisma.order.findFirst({
-        where: { orderNumber },
-        select: {
-          orderNumber: true,
-          total: true,
-          status: true,
-          payments: {
-            orderBy: { createdAt: "desc" },
-            take: 1,
-            select: { status: true, failReason: true },
+  // Sipariş kaydı yalnızca sipariş numarası + accessToken eşleşirse okunur.
+  const order =
+    orderNumber && token
+      ? await prisma.order.findFirst({
+          where: { orderNumber, accessToken: token },
+          select: {
+            orderNumber: true,
+            total: true,
+            status: true,
+            payments: {
+              orderBy: { createdAt: "desc" },
+              take: 1,
+              select: { status: true, failReason: true },
+            },
           },
-        },
-      })
-    : null;
+        })
+      : null;
 
   if (orderNumber && !order) notFound();
 
@@ -75,7 +77,12 @@ export default async function PaymentFailPage({ searchParams }: FailPageProps) {
         )}
 
         <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-          {canRetry && order && <PaymentRetryButton orderNumber={order.orderNumber} />}
+          {canRetry && order && (
+            <PaymentRetryButton
+              orderNumber={order.orderNumber}
+              accessToken={token ?? ""}
+            />
+          )}
           <Link
             href={order ? `/sepet` : "/urunler"}
             className="inline-flex h-11 items-center justify-center rounded-md border border-border px-8 text-sm font-medium transition-colors hover:bg-muted"

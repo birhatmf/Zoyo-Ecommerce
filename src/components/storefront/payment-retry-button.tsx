@@ -9,7 +9,13 @@ type RetryResponse = {
   fields: Record<string, string>;
 };
 
-export function PaymentRetryButton({ orderNumber }: { orderNumber: string }) {
+export function PaymentRetryButton({
+  orderNumber,
+  accessToken,
+}: {
+  orderNumber: string;
+  accessToken: string;
+}) {
   const [isPending, setIsPending] = useState(false);
   const [error, setError] = useState("");
 
@@ -20,7 +26,7 @@ export function PaymentRetryButton({ orderNumber }: { orderNumber: string }) {
       const response = await fetch("/api/payment/nkolay/retry", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orderNumber }),
+        body: JSON.stringify({ orderNumber, accessToken }),
       });
       const data = await response.json();
 

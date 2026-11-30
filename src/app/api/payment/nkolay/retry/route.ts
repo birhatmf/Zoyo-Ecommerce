@@ -9,6 +9,9 @@ import { resolvePublicBaseUrl } from "@/lib/site-url";
 
 const retrySchema = z.object({
   orderNumber: z.string().trim().min(3).max(64),
+  // Sıralı sipariş numarası tek başına yetkilendirme sayılmaz; sipariş
+  // oluşturulurken üretilen tahmin edilemez anahtar zorunludur.
+  accessToken: z.string().trim().min(16).max(128),
 });
 
 function buildClientRefCode(orderNumber: string): string {
@@ -67,7 +70,10 @@ export async function POST(request: NextRequest) {
   }
 
   const order = await prisma.order.findFirst({
-    where: { orderNumber: parsed.data.orderNumber },
+    where: {
+      orderNumber: parsed.data.orderNumber,
+      accessToken: parsed.data.accessToken,
+    },
     select: { id: true, orderNumber: true, total: true, status: true },
   });
 

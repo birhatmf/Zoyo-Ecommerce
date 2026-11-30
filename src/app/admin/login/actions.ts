@@ -15,7 +15,7 @@ import {
   isRateLimited,
   recordFailedAttempt,
 } from "@/lib/rate-limit";
-import { verifyTotp } from "@/lib/security/totp";
+import { verifyTotpStep } from "@/lib/security/totp";
 
 // Hesap kilitleme eşiği: 10 ardışık başarısız deneme sonrası 15 dk kilitli.
 const MAX_FAILED_LOGINS = 10;
@@ -87,21 +87,44 @@ export async function loginAction(
           "Hesabınız için 2FA yapılandırması bozuk. Yönetici ile iletişime geçin.",
       };
     }
-    const totpOk = verifyTotp(parsed.data.totp ?? "", admin.totpSecret);
-    if (!totpOk) {
+    const totpStep = verifyTotpStep(parsed.data.totp ?? "", admin.totpSecret);
+    if (totpStep === null) {
       recordFailedAttempt(rateKey);
       await incrementFailedLogin(admin.id);
       return { error: "TOTP kodu hatalı veya eksik." };
     }
+
+    // RFC 6238 §5.2: bir kod yalnızca bir kez kullanılabilir. Kullanılan zaman
+    // adımı koşullu tek bir UPDATE ile sahiplenilir; eşzamanlı isteklerden
+    // yalnızca biri başarılı olur, tekrar gönderilen (replay) kod reddedilir.
+    const consumed = await prisma.adminUser.updateMany({
+      where: {
+        id: admin.id,
+        OR: [
+          { totpLastUsedStep: null },
+          { totpLastUsedStep: { lt: totpStep } },
+        ],
+      },
+      data: { totpLastUsedStep: totpStep },
+    });
+    if (consumed.count === 0) {
+      recordFailedAttempt(rateKey);
+      await incrementFailedLogin(admin.id);
+      return {
+        error: "Bu TOTP kodu daha önce kullanıldı. Yeni kod bekleyin.",
+      };
+    }
   }
 
-  // Başarılı giriş: sayaçları sıfırla
-  await prisma.adminUser.update({
+  // Başarılı giriş: sayaçları sıfırla. Jeton, güncel oturum sürümüyle
+  // imzalanır (arada şifre değiştiyse eski sürüm kullanılmaz).
+  const fresh = await prisma.adminUser.update({
     where: { id: admin.id },
     data: { failedLoginCount: 0, lockedUntil: null },
+    select: { sessionVersion: true },
   });
   clearAttempts(rateKey);
-  await createSession(admin.id);
+  await createSession(admin.id, fresh.sessionVersion);
   redirect("/admin");
 }
 

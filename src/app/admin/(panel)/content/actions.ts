@@ -8,6 +8,7 @@ import { z } from "zod";
 
 import { requireRole } from "@/lib/auth";
 import { recordAudit } from "@/lib/audit";
+import { sanitizeCmsContent } from "@/lib/cms";
 import { prisma } from "@/lib/prisma";
 import { saveImage } from "@/lib/storage";
 import { mediaRefSchema, safeUrlSchema } from "@/lib/validation/media-url";
@@ -461,7 +462,10 @@ export async function saveCmsPageAction(
     title: parsed.data.title,
     slug: parsed.data.slug,
     type: parsed.data.type,
-    content: parsed.data.content || "",
+    // Zengin metin kaydedilirken sanitize edilir: render tarafındaki temizlik
+    // korunurken admin editörünün (dangerouslySetInnerHTML) ham HTML
+    // yüklemesi ve olası depolanmış XSS de kapatılır.
+    content: parsed.data.content ? sanitizeCmsContent(parsed.data.content) : "",
     active: parsed.data.active,
     seoTitle: parsed.data.seoTitle || null,
     seoDescription: parsed.data.seoDescription || null,

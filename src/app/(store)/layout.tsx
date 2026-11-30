@@ -1,8 +1,7 @@
 import { cookies } from "next/headers";
 
-import { getSessionAdminId } from "@/lib/auth";
+import { getVerifiedAdmin } from "@/lib/auth";
 import { PREVIEW_COOKIE } from "@/lib/maintenance";
-import { prisma } from "@/lib/prisma";
 import { getSiteSettings } from "@/lib/settings";
 import { getStorefrontTexts } from "@/lib/storefront-text";
 import { CookieConsent } from "@/components/storefront/cookie-consent";
@@ -16,12 +15,9 @@ import { getActiveHeroSlides } from "@/services/content.service";
 export const dynamic = "force-dynamic";
 
 async function getActiveAdmin() {
-  const adminId = await getSessionAdminId();
-  if (!adminId) return null;
-  return prisma.adminUser.findFirst({
-    where: { id: adminId, active: true },
-    select: { id: true },
-  });
+  // Oturum sürümü de doğrulanır: şifre değişimi sonrası eski jeton önizleme
+  // yetkisi vermez.
+  return getVerifiedAdmin();
 }
 
 export default async function StoreLayout({

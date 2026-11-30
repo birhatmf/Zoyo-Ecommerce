@@ -3,7 +3,7 @@ import Link from "next/link";
 
 import { SettingsForm } from "@/components/admin/settings-form";
 import type { SettingsField } from "@/components/admin/settings-form";
-import { getSiteSettings } from "@/lib/settings";
+import { getSiteSettings, pickSettings } from "@/lib/settings";
 
 export const metadata: Metadata = { title: "İletişim Ayarları" };
 
@@ -41,7 +41,10 @@ export default async function AdminContactSettingsPage() {
       </Link>
       <h1 className="mt-1 font-heading text-xl font-medium">İletişim</h1>
       <div className="mt-6">
-        <SettingsForm fields={fields} defaults={settings} />
+        <SettingsForm
+          fields={fields}
+          defaults={pickSettings(settings, fields.map((field) => field.name))}
+        />
       </div>
     </div>
   );
