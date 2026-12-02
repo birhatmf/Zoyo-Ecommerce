@@ -102,7 +102,11 @@ export const checkoutSchema = z.object({
         quantity: z.number().int().min(1).max(99),
       }),
     )
-    .min(1, "Sepetiniz boş"),
+    .min(1, "Sepetiniz boş")
+    // Üst sınır: sınırsız dizi, tek istekte on binlerce UUID ile dev bir
+    // `IN (...)` sorgusu ve Zod ayrıştırma yükü üretebiliyordu (DoS).
+    // Sepet kalemi sayısı 100'ü aşan gerçek bir alışveriş yoktur.
+    .max(100, "Sepetinizde çok fazla ürün var"),
 });
 
 export const checkoutSchemaWithInvoice = checkoutSchema.superRefine((data, ctx) => {

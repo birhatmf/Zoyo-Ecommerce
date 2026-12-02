@@ -19,6 +19,8 @@ import {
   isRateLimited,
   recordFailedAttempt,
 } from "@/lib/rate-limit";
+import { safeRedirectPath } from "@/lib/safe-redirect";
+import { getConfiguredSiteOrigin } from "@/lib/site-url";
 import {
   customerLoginSchema,
   customerProfileSchema,
@@ -88,9 +90,11 @@ export async function registerCustomerAction(
   });
   if (existing) {
     recordFailedAttempt(rateKey);
+    // Hesap enumerasyonunu engellemek için hata metni e-postanın kayıtlı
+    // olup olmadığını ele vermez; tek farklılık bu denemenin hız limitine
+    // sayılmasıdır.
     return {
-      error: "Bu e-posta ile bir hesap zaten var. Giriş yapmayı deneyin.",
-      fieldErrors: { email: "Bu e-posta zaten kayıtlı." },
+      error: "Kayıt tamamlanamadı. Giriş yapmayı deneyin veya bize ulaşın.",
     };
   }
 
@@ -172,16 +176,13 @@ export async function loginCustomerAction(
   clearAttempts(rateKey);
   await createCustomerSession(customer.id, fresh.sessionVersion);
 
-  // Yalnızca site içi göreli yollar kabul edilir; açık yönlendirme engellenir.
-  const redirectTo = safeRedirectPath(formData.get("redirectTo"));
+  // Yalnızca aynı origin'e çözümlenen göreli yollar kabul edilir; açık
+  // yönlendirme (ters bölü / "//" baypası dahil) engellenir.
+  const redirectTo = safeRedirectPath(
+    formData.get("redirectTo"),
+    getConfiguredSiteOrigin() ?? "https://internal.invalid",
+  );
   redirect(redirectTo ?? "/hesabim");
-}
-
-/** "//" veya şema içeren hedefleri reddeder; yalnızca "/..." biçimini kabul eder. */
-function safeRedirectPath(value: FormDataEntryValue | null): string | null {
-  if (typeof value !== "string") return null;
-  if (!value.startsWith("/") || value.startsWith("//")) return null;
-  return value;
 }
 
 export async function logoutCustomerAction(): Promise<void> {

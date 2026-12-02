@@ -7,13 +7,14 @@ import {
   customerRegisterSchema,
 } from "./customer";
 
+// 12+ karakter ve en az 3 karakter sınıfı (admin politikasıyla aynı).
 const validRegister = {
   firstName: "Ayşe",
   lastName: "Yılmaz",
   email: "  AYSE@Example.com ",
   phone: "0555 123 45 67",
-  password: "gizli-sifre-1",
-  confirmPassword: "gizli-sifre-1",
+  password: "Gizli-Sifre-1",
+  confirmPassword: "Gizli-Sifre-1",
   acceptKvkk: true,
 };
 
@@ -40,11 +41,31 @@ describe("customerRegisterSchema", () => {
     assert.equal(result.success, false);
   });
 
-  it("rejects a short password", () => {
+  it("rejects a password shorter than 12 characters", () => {
     const result = customerRegisterSchema.safeParse({
       ...validRegister,
-      password: "kisa",
-      confirmPassword: "kisa",
+      password: "Kisa-Sifre1",
+      confirmPassword: "Kisa-Sifre1",
+    });
+    assert.equal(result.success, false);
+  });
+
+  it("rejects a 12+ char password with fewer than 3 character classes", () => {
+    const result = customerRegisterSchema.safeParse({
+      ...validRegister,
+      password: "sadece-kucuk-harf",
+      confirmPassword: "sadece-kucuk-harf",
+    });
+    assert.equal(result.success, false);
+  });
+
+  it("enforces the same policy as the admin password rules", () => {
+    // validatePasswordPolicy ile aynı: 12 karakter + 3 sınıf.
+    const weak = "password1234";
+    const result = customerRegisterSchema.safeParse({
+      ...validRegister,
+      password: weak,
+      confirmPassword: weak,
     });
     assert.equal(result.success, false);
   });

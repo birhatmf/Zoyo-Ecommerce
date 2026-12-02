@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { getVerifiedCustomer } from "@/lib/customer-auth";
+import { safeRedirectPath } from "@/lib/safe-redirect";
+import { getConfiguredSiteOrigin } from "@/lib/site-url";
 import { LoginForm } from "@/components/storefront/customer-auth-forms";
 
 export const metadata: Metadata = {
@@ -17,11 +19,11 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
   const { redirect: redirectTo } = await searchParams;
   if (await getVerifiedCustomer()) redirect("/hesabim");
 
-  // Yalnızca site içi göreli yollar kabul edilir (açık yönlendirme koruması).
+  // Yalnızca aynı origin'e çözümlenen göreli yollar kabul edilir (ters bölü
+  // ve "//" baypası dahil açık yönlendirme engellenir).
   const safeRedirect =
-    redirectTo && redirectTo.startsWith("/") && !redirectTo.startsWith("//")
-      ? redirectTo
-      : undefined;
+    safeRedirectPath(redirectTo, getConfiguredSiteOrigin() ?? "https://internal.invalid") ??
+    undefined;
 
   return (
     <div className="mx-auto max-w-md px-4 py-16 sm:px-6 md:py-20">

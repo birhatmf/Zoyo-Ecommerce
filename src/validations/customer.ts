@@ -17,7 +17,19 @@ export const customerRegisterSchema = z
       .email("Geçerli bir e-posta giriniz")
       .max(200),
     phone: trPhoneWithRawSchema.optional().or(z.literal("")),
-    password: z.string().min(8, "Şifre en az 8 karakter olmalıdır").max(128),
+    // Admin ile aynı güç politikası: en az 12 karakter ve 4 karakter
+    // sınıfından en az 3'ü (küçük, büyük, rakam, simge).
+    password: z
+      .string()
+      .min(12, "Şifre en az 12 karakter olmalıdır")
+      .max(128, "Şifre 128 karakterden uzun olamaz")
+      .refine(
+        (value) => [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9]/].filter((re) => re.test(value)).length >= 3,
+        {
+          message:
+            "Şifre en az 3 farklı karakter sınıfı içermelidir (küçük, büyük, rakam, simge)",
+        },
+      ),
     confirmPassword: z.string().min(1, "Şifreyi tekrar giriniz"),
     acceptKvkk: z.literal(true, {
       message: "KVKK aydınlatma metnini kabul etmelisiniz",

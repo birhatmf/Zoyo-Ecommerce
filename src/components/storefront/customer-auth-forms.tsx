@@ -42,7 +42,7 @@ export function RegisterForm() {
             name="password"
             type="password"
             required
-            minLength={8}
+            minLength={12}
             autoComplete="new-password"
             className={inputClass}
           />
@@ -52,12 +52,15 @@ export function RegisterForm() {
             name="confirmPassword"
             type="password"
             required
-            minLength={8}
+            minLength={12}
             autoComplete="new-password"
             className={inputClass}
           />
         </Field>
       </div>
+      <p className="-mt-1 text-xs text-muted-foreground">
+        En az 12 karakter; küçük harf, büyük harf, rakam ve simgeden en az üçünü içermelidir.
+      </p>
 
       <label className="flex cursor-pointer items-start gap-2 text-xs">
         <input
