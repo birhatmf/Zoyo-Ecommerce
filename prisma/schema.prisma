@@ -98,6 +98,34 @@ model AdminUser {
   @@map("admin_users")
 }
 
+// ---------- Müşteri (Storefront üyeliği) ----------
+
+// Storefront üyeliği. E-posta doğrulaması BİLİNÇLİ OLARAK yoktur: hesap kayıt
+// anında aktiftir ve müşteri siparişlerini hesabından görüntüleyebilir.
+// Üyelik zorunlu değildir; misafir (üye olmadan) sipariş akışı korunur.
+model Customer {
+  id              String  @id @default(uuid()) @db.Uuid
+  firstName       String
+  lastName        String
+  email           String  @unique
+  phone           String?
+  phoneNormalized String?
+  passwordHash    String
+  active          Boolean @default(true)
+
+  // Şifre değişikliğinde artırılır; eski oturum jetonları geçersizleşir.
+  sessionVersion   Int       @default(0)
+  failedLoginCount Int       @default(0)
+  lockedUntil      DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  orders Order[]
+
+  @@map("customers")
+}
+
 // ---------- Catalog ----------
 
 model Category {
@@ -190,6 +218,10 @@ model Order {
   // ve tekrar ödeme ucu için tahmin edilemez erişim anahtarı. Sıralı sipariş
   // numarası tek başına yetkilendirme amacıyla KULLANILMAZ.
   accessToken      String      @unique
+
+  // Siparişi oluşturan üye; misafir siparişlerde null. Yetkilendirme için
+  // istemciden gelen değere güvenilmez — oturumdan okunur.
+  customerId       String?     @db.Uuid
   customerFirstName String
   customerLastName String
   phone            String
@@ -244,6 +276,8 @@ model Order {
   lastEditedById String?   @db.Uuid
   lastEditedAt   DateTime?
 
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+
   items OrderItem[]
   notes OrderNote[]
   emails OrderEmail[]
@@ -251,6 +285,7 @@ model Order {
 
   @@index([status])
   @@index([createdAt])
+  @@index([customerId])
   @@map("orders")
 }
 

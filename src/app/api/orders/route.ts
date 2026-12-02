@@ -1,5 +1,6 @@
 import { NextResponse, after, type NextRequest } from "next/server";
 
+import { getVerifiedCustomer } from "@/lib/customer-auth";
 import { notifyOrderCreated } from "@/lib/email/order-notifications";
 import { notifyNewOrderTelegram } from "@/lib/notify/order-notifications";
 import { createOrderFromCart } from "@/lib/orders/create";
@@ -46,11 +47,16 @@ export async function POST(request: NextRequest) {
   // KVKK ispat yükü: onayın alındığı IP ve tarayıcı kaydedilir.
   const consentUserAgent = request.headers.get("user-agent")?.slice(0, 500) ?? null;
 
+  // Üye girişi varsa sipariş hesaba bağlanır; yoksa misafir sipariş oluşur.
+  // Kimlik istemciden değil, imzalı oturum çerezinden okunur.
+  const customer = await getVerifiedCustomer();
+
   let result: Awaited<ReturnType<typeof createOrderFromCart>>;
   try {
     result = await createOrderFromCart(parsed.data, {
       ip: ip === "unknown" ? null : ip,
       userAgent: consentUserAgent,
+      customerId: customer?.id ?? null,
     });
   } catch (error) {
     console.error("Order creation failed:", error);

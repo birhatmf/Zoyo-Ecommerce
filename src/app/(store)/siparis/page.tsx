@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { CheckoutForm } from "@/components/storefront/checkout-form";
+import { getVerifiedCustomer } from "@/lib/customer-auth";
 import { getNkolayConfig } from "@/lib/nkolay/config";
 import { getOrderNoteTemplates } from "@/lib/order";
 import { getStorefrontTexts } from "@/lib/storefront-text";
@@ -10,10 +11,11 @@ export const metadata: Metadata = {
 };
 
 export default async function CheckoutPage() {
-  const [orderNotes, texts, nkolay] = await Promise.all([
+  const [orderNotes, texts, nkolay, customer] = await Promise.all([
     getOrderNoteTemplates(),
     getStorefrontTexts(),
     getNkolayConfig(),
+    getVerifiedCustomer(),
   ]);
 
   // Kartla ödeme yalnızca yapılandırılmış ve açıksa sunulur.
@@ -30,6 +32,16 @@ export default async function CheckoutPage() {
           orderNotes={orderNotes}
           texts={texts}
           cardPaymentEnabled={cardPaymentEnabled}
+          customer={
+            customer
+              ? {
+                  firstName: customer.firstName,
+                  lastName: customer.lastName,
+                  email: customer.email,
+                  phone: customer.phone ?? "",
+                }
+              : null
+          }
         />
       </div>
     </div>

@@ -23,6 +23,9 @@ function effectiveUnitPrice(product: {
 export type CreateOrderContext = {
   ip: string | null;
   userAgent: string | null;
+  // Giriş yapmış üyenin kimliği (oturumdan okunur). Misafir siparişte null.
+  // İstemciden asla alınmaz; API route'u oturumu kendisi doğrular.
+  customerId?: string | null;
 };
 
 export type CreatedOrder = {
@@ -105,6 +108,7 @@ export async function createOrderFromCart(
       data: {
         orderNumber,
         accessToken: generateOrderAccessToken(),
+        customerId: context.customerId ?? null,
         customerFirstName: input.customerFirstName,
         customerLastName: input.customerLastName,
         phone: input.phone.raw,

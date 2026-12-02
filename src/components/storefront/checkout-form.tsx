@@ -4,7 +4,6 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertCircle, CreditCard, Landmark } from "lucide-react";
-
 import { clearCart } from "@/lib/cart";
 import { formatPrice } from "@/lib/format";
 import type { StorefrontTextKey } from "@/lib/storefront-text";
@@ -120,14 +119,27 @@ export function CheckoutForm({
   orderNotes = [],
   texts,
   cardPaymentEnabled = true,
+  customer = null,
 }: {
   orderNotes?: string[];
   texts?: Record<StorefrontTextKey, string>;
   cardPaymentEnabled?: boolean;
+  // Giriş yapmış üyenin bilgileri; misafir checkout'ta null.
+  customer?: {
+    firstName: string;
+    lastName: string;
+    email: string;
+    phone: string;
+  } | null;
 }) {
   const { cart, products, isLoading } = useCartProducts();
   const [form, setForm] = useState<FormState>(() => ({
     ...initialState,
+    // Üye girişi varsa iletişim alanları hazır dolar; müşteri değiştirebilir.
+    customerFirstName: customer?.firstName ?? "",
+    customerLastName: customer?.lastName ?? "",
+    email: customer?.email ?? "",
+    phone: customer?.phone ?? "",
     // Kart ödemesi kapalıysa varsayılan havale/EFT olur.
     paymentMethod: cardPaymentEnabled ? "CARD" : "TRANSFER",
   }));
@@ -274,7 +286,42 @@ export function CheckoutForm({
     fieldErrors[name] ? "border-destructive" : undefined;
 
   return (
-    <form onSubmit={handleSubmit} className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_380px]">
+    <>
+      <div className="mb-8 flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-secondary/40 px-4 py-3 text-sm">
+        {customer ? (
+          <>
+            <span className="text-muted-foreground">
+              <strong className="font-medium text-foreground">
+                {customer.firstName} {customer.lastName}
+              </strong>{" "}
+              olarak giriş yaptınız. Sipariş bu hesaba kaydedilecek.
+            </span>
+            <Link
+              href="/hesabim"
+              className="text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground"
+            >
+              Hesabım
+            </Link>
+          </>
+        ) : (
+          <>
+            <span className="text-muted-foreground">
+              <strong className="font-medium text-foreground">Üye olmadan</strong>{" "}
+              devam ediyorsunuz. Siparişlerinizi tek yerden takip etmek isterseniz{" "}
+              <Link href="/giris?redirect=/siparis" className="text-foreground underline underline-offset-4">
+                giriş yapın
+              </Link>{" "}
+              veya{" "}
+              <Link href="/kayit" className="text-foreground underline underline-offset-4">
+                üye olun
+              </Link>
+              .
+            </span>
+          </>
+        )}
+      </div>
+
+      <form onSubmit={handleSubmit} className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_380px]">
       <div className="space-y-10">
         <fieldset>
           <legend className="font-heading text-lg font-medium">{texts?.["checkout.contactHeading"] ?? "İletişim Bilgileri"}</legend>
@@ -650,7 +697,8 @@ export function CheckoutForm({
           </div>
         </div>
       </aside>
-    </form>
+      </form>
+    </>
   );
 }
 

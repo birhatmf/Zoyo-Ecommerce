@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
+import { getVerifiedCustomer } from "@/lib/customer-auth";
 import { buildPaymentForm } from "@/lib/nkolay/client";
 import { getNkolayConfig, isNkolayConfigured } from "@/lib/nkolay/config";
 import { createOrderFromCart } from "@/lib/orders/create";
@@ -75,11 +76,15 @@ export async function POST(request: NextRequest) {
   const consentUserAgent = request.headers.get("user-agent")?.slice(0, 500) ?? null;
   const cardHolderIp = ip === "unknown" ? "127.0.0.1" : ip;
 
+  // Üye girişi varsa sipariş hesaba bağlanır; yoksa misafir sipariş oluşur.
+  const customer = await getVerifiedCustomer();
+
   let created: Awaited<ReturnType<typeof createOrderFromCart>>;
   try {
     created = await createOrderFromCart(parsed.data, {
       ip: ip === "unknown" ? null : ip,
       userAgent: consentUserAgent,
+      customerId: customer?.id ?? null,
     });
   } catch (error) {
     console.error("Payment init: order creation failed:", error);

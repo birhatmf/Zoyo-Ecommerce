@@ -4,10 +4,18 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { MessageCircle, ShoppingBag } from "lucide-react";
+import { LogIn, LogOut, MessageCircle, ShoppingBag, User, UserPlus } from "lucide-react";
 
 import { MobileNav } from "@/components/storefront/mobile-nav";
 import { CartBadge } from "@/components/storefront/cart-badge";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 type HeaderBarProps = {
   siteName: string;
@@ -18,6 +26,12 @@ type HeaderBarProps = {
   waLink: string | null;
   // Slider üzerinde şeffaf başlangıç; kaydırınca katı hale döner
   overlay?: boolean;
+  // Giriş yapmış müşterinin adı; null ise menüde Giriş Yap + Üye Ol gösterilir.
+  customerName?: string | null;
+  // Giriş yapmış müşterinin e-postası (menü başlığında gösterilir).
+  customerEmail?: string | null;
+  // Sunucu action'ı: giriş yapmış müşteri için çıkış.
+  logoutAction?: () => Promise<void>;
   texts?: {
     categories: string;
     cart: string;
@@ -36,6 +50,9 @@ export function HeaderBar({
   categories,
   waLink,
   overlay = false,
+  customerName = null,
+  customerEmail = null,
+  logoutAction,
   texts,
 }: HeaderBarProps) {
   const [scrolled, setScrolled] = useState(false);
@@ -74,6 +91,7 @@ export function HeaderBar({
             links={links}
             categories={categories}
             light={light}
+            customerName={customerName}
             texts={{
               categories: texts?.categories ?? "Kategoriler",
               openMenu: texts?.openMenu ?? "Menüyü aç",
@@ -130,6 +148,63 @@ export function HeaderBar({
               <MessageCircle className="size-5" />
             </a>
           )}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                aria-label={customerName ? "Hesap menüsü" : "Giriş yap veya üye ol"}
+                className={`inline-flex size-9 items-center justify-center rounded-md transition-colors hover:bg-muted hover:text-foreground ${
+                  light ? "text-background" : "text-muted-foreground"
+                }`}
+              >
+                <User className="size-5" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent>
+              {customerName ? (
+                <>
+                  <DropdownMenuLabel className="truncate">
+                    <span className="block font-medium text-foreground">
+                      {customerName}
+                    </span>
+                    {customerEmail && <span className="truncate">{customerEmail}</span>}
+                  </DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem asChild>
+                    <Link href="/hesabim">
+                      <User />
+                      Hesabım
+                    </Link>
+                  </DropdownMenuItem>
+                  {logoutAction && (
+                    <form action={logoutAction}>
+                      <DropdownMenuItem asChild>
+                        <button type="submit" className="w-full">
+                          <LogOut />
+                          Çıkış Yap
+                        </button>
+                      </DropdownMenuItem>
+                    </form>
+                  )}
+                </>
+              ) : (
+                <>
+                  <DropdownMenuItem asChild>
+                    <Link href="/giris">
+                      <LogIn />
+                      Giriş Yap
+                    </Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem asChild>
+                    <Link href="/kayit">
+                      <UserPlus />
+                      Üye Ol
+                    </Link>
+                  </DropdownMenuItem>
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
           <Link
             href="/sepet"
             aria-label={texts?.cart ?? "Sepet"}

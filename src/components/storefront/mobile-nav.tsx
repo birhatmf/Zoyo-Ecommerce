@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Menu } from "lucide-react";
+import { Menu, User } from "lucide-react";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 
 type MobileNavProps = {
@@ -7,10 +7,19 @@ type MobileNavProps = {
   links: { label: string; href: string }[];
   categories: { name: string; slug: string }[];
   light?: boolean;
+  // Giriş yapmış müşteri varsa adı; yoksa null → Giriş Yap + Üye Ol gösterilir.
+  customerName?: string | null;
   texts?: { categories: string; openMenu: string };
 };
 
-export function MobileNav({ siteName, links, categories, light, texts }: MobileNavProps) {
+export function MobileNav({
+  siteName,
+  links,
+  categories,
+  light,
+  customerName = null,
+  texts,
+}: MobileNavProps) {
   return (
     <Sheet>
       <SheetTrigger
@@ -25,6 +34,24 @@ export function MobileNav({ siteName, links, categories, light, texts }: MobileN
         <SheetTitle className="px-6 pt-6 font-heading text-lg font-medium tracking-wide">
           {siteName}
         </SheetTitle>
+
+        <div className="px-6 pt-4">
+          <Link
+            href={customerName ? "/hesabim" : "/giris"}
+            className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-md border border-border text-sm font-medium"
+          >
+            <User className="size-4" />
+            {customerName ? `Hesabım · ${customerName}` : "Giriş Yap"}
+          </Link>
+          {!customerName && (
+            <p className="mt-2 text-center text-xs text-muted-foreground">
+              Hesabınız yok mu?{" "}
+              <Link href="/kayit" className="text-foreground underline underline-offset-4">
+                Üye olun
+              </Link>
+            </p>
+          )}
+        </div>
         <nav className="flex flex-col px-6 py-4">
           {links.map((link) => (
             <Link
